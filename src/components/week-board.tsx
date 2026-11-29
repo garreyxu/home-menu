@@ -692,15 +692,21 @@ function Chip({
           pointerType.current !== "mouse" ||
           event.detail === 0 ||
           !item.dishId ||
-          item.id.startsWith("pending:") ||
-          (event.target instanceof Element &&
-            event.target.closest(".week-remove, .custom-chip-edit"))
+          item.id.startsWith("pending:")
         )
           return;
         onOpenRecipe?.(item);
       }}
       onClickCapture={(event) => {
         if (!event.currentTarget.hasAttribute("data-suppress-click")) return;
+        // A drag can end outside the chip, leaving its click suppression armed.
+        // Controls must still receive clicks without a preceding pointerdown.
+        if (
+          pointerType.current === "mouse" &&
+          event.target instanceof Element &&
+          event.target.closest("button")
+        )
+          return;
         event.currentTarget.removeAttribute("data-suppress-click");
         event.preventDefault();
         event.stopPropagation();
@@ -718,11 +724,12 @@ function Chip({
           className="custom-chip-edit focus-ring"
           title={item.customName}
           aria-label={`编辑${item.customName}`}
-          onClick={(e) =>
+          onClick={(e) => {
+            e.stopPropagation();
             actions
               .find((action) => action.id === "rename")
-              ?.run(e.currentTarget)
-          }
+              ?.run(e.currentTarget);
+          }}
         >
           <span className="custom-seal font-brush">外</span>
           <span className="week-dish-name" title={item.customName}>
@@ -746,9 +753,12 @@ function Chip({
         className="week-remove focus-ring"
         aria-label={`从${dayLabel}${mealName}移除${item.dishName}`}
         onPointerDown={(event) => event.stopPropagation()}
-        onClick={(e) =>
-          actions.find((action) => action.id === "remove")!.run(e.currentTarget)
-        }
+        onClick={(e) => {
+          e.stopPropagation();
+          actions
+            .find((action) => action.id === "remove")!
+            .run(e.currentTarget);
+        }}
       >
         ×
       </button>
