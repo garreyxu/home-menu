@@ -16,6 +16,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { INVENTORY_STATUSES } from "../../lib/inventory";
 import type { RecipeBlock } from "@/lib/recipe-blocks";
 import { MEALS } from "../meals";
 
@@ -249,6 +250,44 @@ export const drinks = pgTable(
   },
   (table) => [index("drinks_name_idx").on(table.name)],
 );
+
+export const inventoryStatusEnum = pgEnum(
+  "inventory_status",
+  INVENTORY_STATUSES,
+);
+export const ingredientAliasSourceEnum = pgEnum("ingredient_alias_source", [
+  "user",
+  "model",
+]);
+
+export const inventoryItems = pgTable("inventory_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  canonicalName: text("canonical_name").notNull().unique(),
+  status: inventoryStatusEnum("status").notNull(),
+  boughtAt: date("bought_at", { mode: "string" }),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
+export const ingredientAliases = pgTable("ingredient_aliases", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  rawText: text("raw_text").notNull().unique(),
+  canonicalName: text("canonical_name").notNull(),
+  source: ingredientAliasSourceEnum("source").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
 
 export const categoriesRelations = relations(categories, ({ many }) => ({
   dishes: many(dishes),

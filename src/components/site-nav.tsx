@@ -1,6 +1,8 @@
 import Link from "next/link";
 
-export function SiteNav({ current }: { current: "menu" | "drinks" }) {
+export type SitePage = "menu" | "drinks" | "inventory";
+
+export function SiteNav({ current }: { current: SitePage }) {
   return (
     <nav aria-label="主菜单" className="site-nav">
       <Link
@@ -16,6 +18,13 @@ export function SiteNav({ current }: { current: "menu" | "drinks" }) {
         aria-current={current === "drinks" ? "page" : undefined}
       >
         酒单
+      </Link>
+      <Link
+        href="/inventory"
+        className="frame-tag frame-tag-c focus-ring"
+        aria-current={current === "inventory" ? "page" : undefined}
+      >
+        库存
       </Link>
     </nav>
   );

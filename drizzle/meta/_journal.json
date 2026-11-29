@@ -78,6 +78,13 @@
       "when": 1794787401150,
       "tag": "0010_drinks",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795974009720,
+      "tag": "0011_fridge_inventory",
+      "breakpoints": true
     }
   ]
 }

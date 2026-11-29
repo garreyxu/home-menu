@@ -18,6 +18,8 @@
 
 ### Internal / Tests
 
+- 本地开发和 CI 未配置数据库时，冰箱库存可使用进程内存储。
+
 - Preview recipe screenshots capture the numbered step seals under whatever section heading the recipe uses, including 步骤 and workstation titles such as 烹煮.
 
 - CI posts a webhook when the checks and preview-e2e workflows finish. Empty webhook secrets skip the call, and a failed post does not fail CI.
@@ -70,6 +72,8 @@
 - 手机分类栏隐藏横向滚动条，右侧 24px 渐隐到宣纸底
 
 ### Added
+
+- 新增全家共用的冰箱库存页，可记录购买日期和备注，手动切换有／快没了／没了。部分食材放久了会标「该先用」。
 
 - 新增只读酒单。登录后可从主导航进入，按基酒筛选，查看配料、步骤和出处。鸡尾酒随菜谱一起从 Notion 同步，不进入一周菜单和买菜单。
 

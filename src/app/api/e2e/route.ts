@@ -1,3 +1,4 @@
+import { removeInventoryItemsByName } from "@/server/inventory";
 import { requireApiSession } from "@/lib/auth/require-session";
 import {
   assertE2EWeek,
@@ -37,7 +38,9 @@ export async function POST(request: Request) {
         ? ["label", "attempt", "count", "dishCount"]
         : action === "cleanup"
           ? ["weeks"]
-          : []),
+          : action === "cleanup-inventory"
+            ? ["names"]
+            : []),
     ];
     if (Object.keys(body).some((key) => !allowed.includes(key)))
       throw new E2EInputError("Unknown field");
@@ -71,6 +74,20 @@ export async function POST(request: Request) {
     if (action === "seed-drink") return json(await seedDrinkE2E(runId));
     if (action === "cleanup-drink") {
       await cleanupDrinkE2E(runId);
+      return json({ ok: true });
+    }
+    if (action === "cleanup-inventory") {
+      const { names } = body;
+      const scope = new RegExp(`^(菠菜|鸡精) \\(e2e:${runId}:[a-f0-9]{16}\\)$`);
+      if (
+        !Array.isArray(names) ||
+        names.length < 1 ||
+        names.length > 2 ||
+        !names.every((name) => typeof name === "string" && scope.test(name))
+      ) {
+        throw new E2EInputError("Invalid inventory names");
+      }
+      await removeInventoryItemsByName(names);
       return json({ ok: true });
     }
     throw new E2EInputError("Unknown action");
