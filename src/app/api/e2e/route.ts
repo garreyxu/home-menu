@@ -14,6 +14,7 @@ import {
   leftoversE2E,
   seedDrinkE2E,
   seedE2E,
+  writeShoppingFixtures,
 } from "@/server/e2e-data";
 
 export const runtime = "nodejs";
@@ -31,6 +32,9 @@ export async function POST(request: Request) {
     assertRunId(runId);
     if (request.headers.get("x-e2e-run") !== runId)
       throw new E2EInputError("Run header mismatch");
+    const shoppingFixture =
+      action === "seed-shopping-inventory" ||
+      action === "cleanup-shopping-inventory";
     // No arbitrary data selectors: reject misspelled or injected scope fields.
     const allowed = [
       "action",
@@ -39,16 +43,27 @@ export async function POST(request: Request) {
         ? ["label", "attempt", "count", "dishCount"]
         : action === "cleanup"
           ? ["weeks"]
-          : [
-                "cleanup-inventory",
-                "seed-inventory-matching",
-                "cleanup-inventory-matching",
-              ].includes(action)
-            ? ["names"]
-            : []),
+          : shoppingFixture
+            ? ["week"]
+            : [
+                  "cleanup-inventory",
+                  "seed-inventory-matching",
+                  "cleanup-inventory-matching",
+                ].includes(action)
+              ? ["names"]
+              : []),
     ];
     if (Object.keys(body).some((key) => !allowed.includes(key)))
       throw new E2EInputError("Unknown field");
+    if (shoppingFixture) {
+      assertE2EWeek(body.week);
+      await writeShoppingFixtures(
+        runId,
+        body.week,
+        action === "seed-shopping-inventory",
+      );
+      return json({ ok: true });
+    }
     if (action === "seed") {
       if (typeof body.label !== "string")
         throw new E2EInputError("Missing label");

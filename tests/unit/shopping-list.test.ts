@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import {
   buildShoppingList,
-  partitionByChecked,
+  mergeShoppingChecks,
+  shoppingSections,
   shoppingRows,
   missingShoppingDishes,
 } from "../../src/lib/shopping-list";
@@ -86,77 +87,119 @@ describe("shopping list", () => {
   });
 });
 
-describe("partitionByChecked", () => {
-  const row = (name: string, checked = false) => ({ name, checked });
+describe("stock and shopping sections", () => {
+  const list = buildShoppingList([
+    {
+      dishName: "甲",
+      ingredients:
+        "鸡翅,牛腱或牛腩,鳕鱼(或比目鱼),鲈鱼（或鲳鱼）,鸡蛋/鸭蛋,菠菜／生菜,番茄,葱,土豆,盐,生抽,糖,醋",
+    },
+  ]);
+  const inventory = [
+    { canonicalName: "鸡中翅", status: "in_stock" },
+    { canonicalName: "牛腱", status: "low" },
+    { canonicalName: "牛腩", status: "in_stock" },
+    { canonicalName: "比目鱼", status: "in_stock" },
+    { canonicalName: "鲳鱼", status: "low" },
+    { canonicalName: "鸭蛋", status: "in_stock" },
+    { canonicalName: "生菜", status: "low" },
+    { canonicalName: "番茄", status: "out" },
+    { canonicalName: "盐", status: "in_stock" },
+    { canonicalName: "生抽", status: "low" },
+    { canonicalName: "糖", status: "out" },
+  ] as const;
 
-  it("keeps a stable order with unchecked items before checked ones", () => {
-    const items = [
-      row("番茄"),
-      row("鸡蛋", true),
-      row("葱"),
-      row("五花肉", true),
-      row("八角"),
-    ];
-    expect(partitionByChecked(items).map((item) => item.name)).toEqual([
-      "番茄",
-      "葱",
-      "八角",
-      "鸡蛋",
-      "五花肉",
-    ]);
-    expect(
-      partitionByChecked(
-        items.map((item) => ({ ...item, checked: false })),
-      ).map((item) => item.name),
-    ).toEqual(["番茄", "鸡蛋", "葱", "五花肉", "八角"]);
-    expect(
-      partitionByChecked(items.map((item) => ({ ...item, checked: true }))).map(
-        (item) => item.name,
-      ),
-    ).toEqual(["番茄", "鸡蛋", "葱", "五花肉", "八角"]);
-    expect(partitionByChecked([])).toEqual([]);
-    expect(items.map((item) => item.checked)).toEqual([
-      false,
-      true,
-      false,
-      true,
-      false,
-    ]);
-    expect(partitionByChecked(items)[0]).toBe(items[0]);
-    expect(partitionByChecked(items)[3]).toBe(items[1]);
-  });
+  function sections(overrides = new Map<string, boolean>()) {
+    const { checked, autoChecked, stockHints } = mergeShoppingChecks(
+      list,
+      overrides,
+      inventory,
+    );
+    return {
+      checked,
+      ...shoppingSections(list, checked, autoChecked, stockHints),
+    };
+  }
 
-  it("partitions each group on its own and does not mix them", () => {
-    const groups = [
-      [row("五花肉", true), row("鸡腿")],
-      [row("番茄"), row("葱", true), row("土豆")],
-    ];
+  it("uses exact canonical names and prefers in-stock alternatives over low", () => {
+    const { checked, groups, pantry, purchased } = sections();
+    expect(checked).toEqual([
+      "牛腱或牛腩",
+      "鳕鱼(或比目鱼)",
+      "鸡蛋/鸭蛋",
+      "盐",
+    ]);
+    expect(purchased.map(({ name, badge }) => [name, badge])).toEqual(
+      checked.map((name) => [name, "库存已有"]),
+    );
+    expect(groups.find(({ name }) => name === "豆蛋")).toBeUndefined();
     expect(
-      groups.map((group) => partitionByChecked(group).map((item) => item.name)),
+      groups
+        .flatMap(({ rows }) => rows)
+        .map(({ name, badge }) => [name, badge]),
     ).toEqual([
-      ["鸡腿", "五花肉"],
-      ["番茄", "土豆", "葱"],
+      ["鸡翅", undefined],
+      ["鲈鱼（或鲳鱼）", "库存快没了"],
+      ["菠菜／生菜", "库存快没了"],
+      ["番茄", undefined],
+      ["葱", undefined],
+      ["土豆", undefined],
+    ]);
+    expect(pantry.map(({ name, badge }) => [name, badge])).toEqual([
+      ["生抽", "库存快没了"],
+      ["糖", undefined],
+      ["醋", undefined],
     ]);
   });
 
-  it("returns an item to its original slot when it is unchecked again", () => {
-    const source = [row("番茄"), row("葱"), row("土豆")];
-    const checked = source.map((item) =>
-      item.name === "葱" ? { ...item, checked: true } : item,
+  it("sinks manual checks and restores overridden rows to their original position", () => {
+    const changed = sections(
+      new Map([
+        ["盐", false],
+        ["牛腱或牛腩", false],
+        ["葱", true],
+        ["生抽", true],
+        ["菠菜／生菜", true],
+        ["stale", true],
+      ]),
     );
-    expect(partitionByChecked(checked).map((item) => item.name)).toEqual([
-      "番茄",
-      "土豆",
-      "葱",
+    expect(
+      changed.groups
+        .find(({ name }) => name === "肉")
+        ?.rows.map(({ name, badge }) => [name, badge]),
+    ).toEqual([
+      ["鸡翅", undefined],
+      ["牛腱或牛腩", undefined],
     ]);
-    const restored = checked.map((item) =>
-      item.name === "葱" ? { ...item, checked: false } : item,
+    expect(
+      changed.groups
+        .find(({ name }) => name === "蔬菜菌菇")
+        ?.rows.map(({ name }) => name),
+    ).toEqual(["番茄", "土豆"]);
+    expect(changed.pantry.map(({ name }) => name)).toEqual(["盐", "糖", "醋"]);
+    expect(
+      changed.purchased.filter(({ badge }) => !badge).map(({ name }) => name),
+    ).toEqual(["菠菜／生菜", "葱", "生抽"]);
+    expect(changed.checked).not.toContain("stale");
+
+    const restored = sections(
+      new Map([
+        ["葱", false],
+        ["盐", true],
+      ]),
     );
-    expect(partitionByChecked(restored).map((item) => item.name)).toEqual([
-      "番茄",
-      "葱",
-      "土豆",
-    ]);
+    expect(
+      restored.groups
+        .find(({ name }) => name === "蔬菜菌菇")
+        ?.rows.map(({ name }) => name),
+    ).toEqual(["菠菜／生菜", "番茄", "葱", "土豆"]);
+    expect(
+      restored.purchased.find(({ name }) => name === "盐")?.badge,
+    ).toBeUndefined();
+    expect(
+      sections(new Map(shoppingRows(list).map(({ name }) => [name, true])))
+        .pantry,
+    ).toEqual([]);
   });
 });
 

@@ -31,6 +31,8 @@ beforeEach(() => {
   mocks.read.mockResolvedValue({
     list: { groups: [], pantry: [] },
     checked: [],
+    autoChecked: [],
+    stockHints: [],
     menuEmpty: true,
     missing: [],
   });
