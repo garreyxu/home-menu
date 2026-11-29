@@ -14,10 +14,24 @@ function json(body: InventorySyncReport | { error: string }, status = 200) {
   });
 }
 
+function sameOrigin(request: Request) {
+  // Next can normalize the request URL to its internal hostname. The incoming
+  // Host and proxy protocol identify the origin the browser actually used.
+  const host = request.headers.get("host");
+  const protocol =
+    request.headers.get("x-forwarded-proto") ??
+    new URL(request.url).protocol.slice(0, -1);
+  return (
+    !!host &&
+    (protocol === "http" || protocol === "https") &&
+    request.headers.get("origin") === `${protocol}://${host}`
+  );
+}
+
 export async function POST(request: Request) {
   const denied = await requireApiSession();
   if (denied) return denied;
-  if (request.headers.get("origin") !== new URL(request.url).origin) {
+  if (!sameOrigin(request)) {
     return json({ error: "请从库存页开始同步。" }, 403);
   }
 

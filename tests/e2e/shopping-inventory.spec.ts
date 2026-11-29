@@ -31,6 +31,7 @@ test("shopping sinks stock and purchased items, and resets weekly overrides", as
     expect(seed.status(), "shopping fixture seed").toBe(200);
     await login(page, username, password);
     await page.goto("/inventory");
+    await page.getByText("手动补充（兜底）", { exact: true }).click();
     const add = page.getByRole("form", { name: "添加食材" });
     for (const [name, status] of [
       [spinach, "in_stock"],
