@@ -25,6 +25,8 @@ function wall(
     selectedCategory: null,
     dishes,
     thumbs: {},
+    illustrations: {},
+    triedByDish: {},
   };
 }
 
@@ -57,7 +59,8 @@ function summary(
 function illustrationFor(notionPageId: string | null): DishIllustration | null {
   if (!notionPageId) return null;
   const thumb = `/illustrations/${notionPageId}-240.webp?v=1`;
-  return { src: thumb, srcSet: thumb, sizes: "24px", thumb };
+  const src = `/illustrations/${notionPageId}-960.webp?v=1`;
+  return { src, srcSet: `${thumb} 240w, ${src} 960w`, sizes: "480px", thumb };
 }
 
 describe("toHomeWall", () => {
@@ -70,7 +73,7 @@ describe("toHomeWall", () => {
     expect(home.heading).toBe("全部菜品");
   });
 
-  it("keeps scheduled-dish thumbs when the wall is filtered to another category", () => {
+  it("keeps scheduled-dish art and tried state when the wall is filtered to another category", () => {
     const malaId = "a".repeat(32);
     const porkId = "b".repeat(32);
     const categories: CategoryWithDishes[] = [
@@ -79,7 +82,7 @@ describe("toHomeWall", () => {
         name: "麻辣",
         sortOrder: 0,
         dishes: [
-          summary("dish-mala", "麻辣烫", malaId),
+          { ...summary("dish-mala", "麻辣烫", malaId), tried: true },
           summary("dish-porridge", "白粥", null),
         ],
       },
@@ -114,6 +117,12 @@ describe("toHomeWall", () => {
     expect(porkWall.dishes[0]?.illustration?.thumb).toBe(
       porkWall.thumbs["dish-pork"],
     );
+
+    expect(porkWall.illustrations["dish-mala"]).toEqual(
+      illustrationFor(malaId),
+    );
+    expect(porkWall.illustrations["dish-porridge"]).toBeUndefined();
+    expect(porkWall.triedByDish["dish-mala"]).toBe(true);
 
     const html = renderToStaticMarkup(
       createElement(WeekBoard, {
