@@ -547,10 +547,8 @@ export function MenuPlanner({
             wall.dishes.find((dish) => dish.id === recipeDishId)?.name ??
             ""
           }
-          illustration={
-            wall.dishes.find((dish) => dish.id === recipeDishId)?.illustration
-          }
-          tried={wall.dishes.find((dish) => dish.id === recipeDishId)?.tried}
+          illustration={wall.illustrations[recipeDishId]}
+          tried={wall.triedByDish[recipeDishId]}
           boardActions={
             recipeMenuItem
               ? chipMenuActions({

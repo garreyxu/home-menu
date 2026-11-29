@@ -29,22 +29,34 @@ export type HomeWall = {
    * only contains the selected category.
    */
   thumbs: Record<string, string>;
+  /** Recipe sheet art and initial tried state, keyed by catalog dish id. */
+  illustrations: Record<string, DishIllustration>;
+  triedByDish: Record<string, boolean>;
 };
 
 const EMPTY_MENU = "菜单还空着，等家里添几道菜。";
 
-/**
- * `catalog` is the unfiltered category list. Week-menu thumbs come from
- * every dish in it, so a selected category cannot replace a scheduled
- * dish's watercolor with the first-character fallback. `wall.dishes`
- * stays limited to that category for the dish wall.
- */
+/** The unfiltered catalog supplies artwork and tried state for scheduled dishes. */
 export function toHomeWall(
   wall: DishWall,
   illustrationFor: (notionPageId: string | null) => DishIllustration | null,
   catalog: readonly CategoryWithDishes[],
 ): HomeWall {
   const unknown = wall.unknownCategory;
+  const thumbs: HomeWall["thumbs"] = {};
+  const illustrations: HomeWall["illustrations"] = {};
+  const triedByDish: HomeWall["triedByDish"] = {};
+  for (const category of catalog) {
+    for (const dish of category.dishes) {
+      triedByDish[dish.id] = dish.tried;
+      const illustration = illustrationFor(dish.notionPageId);
+      if (illustration) {
+        illustrations[dish.id] = illustration;
+        thumbs[dish.id] = illustration.thumb;
+      }
+    }
+  }
+
   return {
     heading: unknown ? "没有这个分类" : (wall.selectedCategory ?? "全部菜品"),
     brushHeading: !unknown,
@@ -64,24 +76,12 @@ export function toHomeWall(
       categoryName: dish.categoryName,
       tried: dish.tried,
       description: dish.description,
-      illustration: illustrationFor(dish.notionPageId),
+      illustration: illustrations[dish.id] ?? null,
     })),
-    thumbs: catalogThumbs(catalog, illustrationFor),
+    thumbs,
+    illustrations,
+    triedByDish,
   };
-}
-
-function catalogThumbs(
-  catalog: readonly CategoryWithDishes[],
-  illustrationFor: (notionPageId: string | null) => DishIllustration | null,
-): Record<string, string> {
-  const thumbs: Record<string, string> = {};
-  for (const category of catalog) {
-    for (const dish of category.dishes) {
-      const illustration = illustrationFor(dish.notionPageId);
-      if (illustration) thumbs[dish.id] = illustration.thumb;
-    }
-  }
-  return thumbs;
 }
 
 /**
