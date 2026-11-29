@@ -1117,10 +1117,13 @@ iframe[src*="vercel.live"] {
   min-height: 0;
   flex: 1;
   overflow: auto;
+}
+
+.recipe-content {
   padding: 16px 20px calc(20px + env(safe-area-inset-bottom));
 }
 
-.recipe-scroll.has-board-actions {
+.recipe-scroll.has-board-actions > .recipe-content {
   padding-bottom: 12px;
 }
 
@@ -1853,13 +1856,10 @@ img.illus-blend-thumb {
   text-decoration-color: var(--color-shu);
   text-underline-offset: 4px;
 }
-.recipe-header {
-  position: relative;
-  flex: none;
-}
 .recipe-art {
   width: 100%;
   aspect-ratio: 16 / 9;
+  max-height: 35vh;
   overflow: hidden;
 }
 .recipe-header-image {
@@ -1890,8 +1890,9 @@ img.illus-blend-thumb {
 }
 .recipe-close {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  z-index: 1;
+  top: calc(12px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
   display: grid;
   place-items: center;
   width: 40px;
