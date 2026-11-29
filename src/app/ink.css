@@ -2392,6 +2392,19 @@ ol.recipe-list > li + li {
   color: var(--color-on-primary);
 }
 
+@media (max-width: 420px) {
+  .site-nav {
+    left: 16px;
+    gap: 4px;
+    transform: none;
+  }
+
+  .site-nav a {
+    min-width: 60px;
+    padding-inline: 10px;
+  }
+}
+
 .drink-page {
   width: min(1680px, 100%);
   margin-inline: auto;

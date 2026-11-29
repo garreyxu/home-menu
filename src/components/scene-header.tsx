@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { MapleLeaf, Persimmon } from "@/components/scene-decor";
 import { SealBadge } from "@/components/seal-badge";
-import { SiteNav } from "@/components/site-nav";
+import { SiteNav, type SitePage } from "@/components/site-nav";
 import { seasonRecommendation } from "@/lib/season";
 import { siteName } from "@/lib/site";
 
@@ -10,7 +10,7 @@ export function SceneHeader({
   current = "menu",
 }: {
   actions?: ReactNode;
-  current?: "menu" | "drinks";
+  current?: SitePage;
 }) {
   const season = seasonRecommendation(new Date());
 

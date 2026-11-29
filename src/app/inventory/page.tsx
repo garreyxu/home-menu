@@ -1,0 +1,80 @@
+import type { Metadata } from "next";
+import { EmptyMenu } from "@/components/empty-menu";
+import { SceneHeader } from "@/components/scene-header";
+import { StampButton } from "@/components/stamp-button";
+import { requireSession } from "@/lib/auth/require-session";
+import { groupInventory } from "@/lib/inventory";
+import { shouldUseFirst } from "@/lib/inventory-freshness";
+import { siteName } from "@/lib/site";
+import { listInventory } from "@/server/inventory";
+import { pacificDateIso } from "@/server/week";
+import { AddInventoryForm, InventoryRow } from "./inventory-forms";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: `冰箱库存 · ${siteName}`,
+  description: "家里共用的食材库存。",
+};
+
+export default async function InventoryPage() {
+  await requireSession();
+  const items = await listInventory();
+  const today = pacificDateIso(new Date());
+  const { groups, out } = groupInventory(items);
+
+  return (
+    <div className="overflow-x-clip">
+      <SceneHeader
+        current="inventory"
+        actions={
+          <form action="/logout" method="post">
+            <StampButton type="submit" tone="outline">
+              退出
+            </StampButton>
+          </form>
+        }
+      />
+      <main className="mx-auto w-full space-y-6 px-4 pt-2 pb-12 min-[1440px]:px-8 min-[2560px]:px-12">
+        <h2 className="section-title font-brush text-sumi">冰箱库存</h2>
+        <AddInventoryForm today={today} />
+
+        {items.length === 0 && <EmptyMenu message="冰箱库存还没记上食材。" />}
+        {groups.map(({ group, items }) => (
+          <section key={group} aria-labelledby={`inventory-${group}`}>
+            <h3
+              id={`inventory-${group}`}
+              className="section-title mb-2 font-brush text-sumi"
+            >
+              {group}
+            </h3>
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-4">
+              {items.map((item) => (
+                <InventoryRow
+                  key={item.id}
+                  item={item}
+                  useFirst={shouldUseFirst(item, today)}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+        {out.length > 0 && (
+          <details className="frame-panel frame-panel-a bg-paper p-4">
+            <summary className="focus-ring section-title min-h-11 cursor-pointer font-brush text-sumi">
+              已用完{" "}
+              <span className="font-sans text-sm text-sumi-soft">
+                （{out.length}）
+              </span>
+            </summary>
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-4">
+              {out.map((item) => (
+                <InventoryRow key={item.id} item={item} useFirst={false} />
+              ))}
+            </ul>
+          </details>
+        )}
+      </main>
+    </div>
+  );
+}
