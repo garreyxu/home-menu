@@ -1,18 +1,19 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { shoppingChecks } from "@/server/db/schema";
+import { listInventory } from "@/server/inventory";
 import { getWeek } from "@/server/menu";
 import {
   buildShoppingList,
-  shoppingRows,
+  mergeShoppingChecks,
   missingShoppingDishes,
 } from "@/lib/shopping-list";
 
 // Match menu.ts's local-only fallback; Vercel without a DB fails in getWeek.
 function localChecks() {
   const scope = globalThis as typeof globalThis & {
-    __homeMenuShoppingChecks?: Map<string, Set<string>>;
+    __homeMenuShoppingChecks?: Map<string, Map<string, boolean>>;
   };
   return (scope.__homeMenuShoppingChecks ??= new Map());
 }
@@ -22,21 +23,30 @@ export function clearLocalShoppingWeek(weekId: string) {
 export async function readShoppingList(weekStart: string) {
   const week = await getWeek(weekStart);
   const list = buildShoppingList(week?.items ?? []);
-  const checks = !week
-    ? []
-    : !process.env.DATABASE_URL?.trim()
-      ? [...(localChecks().get(week.id) ?? [])]
-      : (
-          await getDb()
-            .select({ ingredient: shoppingChecks.ingredient })
+  const [checks, inventory] = await Promise.all([
+    !week
+      ? new Map<string, boolean>()
+      : !process.env.DATABASE_URL?.trim()
+        ? (localChecks().get(week.id) ?? new Map<string, boolean>())
+        : getDb()
+            .select({
+              ingredient: shoppingChecks.ingredient,
+              checkedAt: shoppingChecks.checkedAt,
+            })
             .from(shoppingChecks)
             .where(eq(shoppingChecks.weeklyMenuId, week.id))
-        ).map((row) => row.ingredient);
-  const names = new Set(shoppingRows(list).map((row) => row.name));
+            .then(
+              (rows) =>
+                new Map(
+                  rows.map((row) => [row.ingredient, row.checkedAt !== null]),
+                ),
+            ),
+    listInventory().catch(() => []),
+  ]);
   return {
     list,
     missing: missingShoppingDishes(week?.items ?? []),
-    checked: checks.filter((name) => names.has(name)),
+    ...mergeShoppingChecks(list, checks, inventory),
     menuEmpty: !week?.items.length,
   };
 }
@@ -49,26 +59,19 @@ export async function writeShoppingCheck(
   const week = await getWeek(weekStart);
   if (!week) return;
   if (!process.env.DATABASE_URL?.trim()) {
-    const checks = localChecks().get(week.id) ?? new Set<string>();
-    if (checked) checks.add(ingredient);
-    else checks.delete(ingredient);
+    const checks = localChecks().get(week.id) ?? new Map<string, boolean>();
+    checks.set(ingredient, checked);
     localChecks().set(week.id, checks);
     return;
   }
-  if (checked)
-    await getDb()
-      .insert(shoppingChecks)
-      .values({ weeklyMenuId: week.id, ingredient, checkedBy: subject })
-      .onConflictDoNothing();
-  else
-    await getDb()
-      .delete(shoppingChecks)
-      .where(
-        and(
-          eq(shoppingChecks.weeklyMenuId, week.id),
-          eq(shoppingChecks.ingredient, ingredient),
-        ),
-      );
+  const values = { checkedAt: checked ? sql`now()` : null, checkedBy: subject };
+  await getDb()
+    .insert(shoppingChecks)
+    .values({ weeklyMenuId: week.id, ingredient, ...values })
+    .onConflictDoUpdate({
+      target: [shoppingChecks.weeklyMenuId, shoppingChecks.ingredient],
+      set: values,
+    });
 }
 export async function clearStoredShoppingChecks(weekStart: string) {
   const week = await getWeek(weekStart);

@@ -434,9 +434,10 @@ export async function getWeek(weekStart: string): Promise<WeekMenu | null> {
       items: orderMenuItems(week.items).map((item) => ({
         ...toStoredItem(item),
         ingredients: item.dishId
-          ? seedDishes.find(
+          ? (item.ingredients ??
+            seedDishes.find(
               (dish) => `sample-dish:${dish.name}` === item.dishId,
-            )?.ingredients
+            )?.ingredients)
           : null,
       })),
     };

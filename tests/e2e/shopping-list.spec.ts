@@ -46,16 +46,26 @@ test("shopping checks are shared, week-isolated, and survive removing and re-add
   await pantry.click();
   await expect(list.getByRole("checkbox", { name: /^盐，/ })).toBeVisible();
   await pantry.click();
-  const names = list.locator(".shopping-group .shopping-name");
+  const names = list.locator(
+    ".shopping-group:not(.shopping-purchased) .shopping-name",
+  );
   const originalOrder = await names.allTextContents();
   const eggName = egg.locator("..").locator(".shopping-name");
-  const originalPosition = await eggName.boundingBox();
   await persistMenuAction(page, () => egg.check());
   await expect(eggName).toHaveCSS("text-decoration-line", "line-through");
   await expect(eggName).toHaveCSS("animation-duration", "0.18s");
   await expect(eggName).toHaveCSS("text-decoration-color", "rgb(28, 22, 19)");
-  await expect(names).toHaveText(originalOrder);
-  expect(await eggName.boundingBox()).toEqual(originalPosition);
+  await expect(names).toHaveText(
+    originalOrder.filter((name) => name !== "鸡蛋"),
+  );
+  await expect(
+    list
+      .getByRole("region", { name: "已购 / 已有（1）" })
+      .locator(".shopping-name"),
+  ).toHaveText(["鸡蛋"]);
+  await expect(
+    list.getByRole("region", { name: "豆蛋", exact: true }),
+  ).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(eggName).toHaveCSS("animation-name", "none");
   await expect(eggName).toHaveCSS("text-decoration-line", "line-through");
@@ -218,7 +228,6 @@ test("checked names stay struck and stamps cover the centered box at every shopp
     const row = checkbox.locator("..");
     const name = row.locator(".shopping-name");
     await row.scrollIntoViewIfNeeded();
-    const position = await row.boundingBox();
     await expect(name).not.toHaveCSS("text-decoration-line", /line-through/);
     await persistMenuAction(page, () => checkbox.check());
     await expect(name).toHaveCSS("text-decoration-line", /line-through/);
@@ -246,8 +255,21 @@ test("checked names stay struck and stamps cover the centered box at every shopp
       "border-top-color",
       "rgba(0, 0, 0, 0)",
     );
-    expect(await row.boundingBox()).toEqual(position);
+    await expect(
+      list
+        .getByRole("region", { name: "已购 / 已有（1）" })
+        .getByRole("checkbox", { name: /^鸡蛋，/ }),
+    ).toBeChecked();
+    await expect(
+      list.getByRole("region", { name: "豆蛋", exact: true }),
+    ).toHaveCount(0);
     await persistMenuAction(page, () => checkbox.uncheck());
+    await expect(
+      list
+        .getByRole("region", { name: "豆蛋", exact: true })
+        .getByRole("checkbox", { name: /^鸡蛋，/ }),
+    ).not.toBeChecked();
+    await expect(list.locator(".shopping-purchased")).toHaveCount(0);
     await expect(name).not.toHaveCSS("text-decoration-line", /line-through/);
     await expect(checkbox).toHaveAttribute(
       "aria-label",
@@ -257,7 +279,7 @@ test("checked names stay struck and stamps cover the centered box at every shopp
   }
 });
 
-test("checking an item moves it after the unchecked ones in its group without reloading or jumping to the top", async ({
+test("checking an item moves it to the purchased section without reloading or jumping to the top", async ({
   page,
   world,
 }) => {
@@ -296,38 +318,10 @@ test("checking an item moves it after the unchecked ones in its group without re
   await tomato.evaluate((node: HTMLElement) =>
     node.focus({ preventScroll: true }),
   );
-  await tomato.locator("..").evaluate((node) => {
-    const target = node;
-    (
-      window as unknown as { __shoppingSlide?: Promise<string> }
-    ).__shoppingSlide = new Promise((resolve) => {
-      const timeout = window.setTimeout(
-        () => resolve(getComputedStyle(target).transform),
-        800,
-      );
-      target.addEventListener(
-        "transitionstart",
-        () => {
-          window.clearTimeout(timeout);
-          resolve(getComputedStyle(target).transform);
-        },
-        { once: true },
-      );
-    });
-  });
   await persistMenuAction(page, () => page.keyboard.press("Space"));
-  const transform = await page.evaluate(
-    () =>
-      (window as unknown as { __shoppingSlide: Promise<string> })
-        .__shoppingSlide,
-  );
-  const slide = transform.match(
-    /matrix\([^,]+,[^,]+,[^,]+,[^,]+,[^,]+,\s*(-?\d+(?:\.\d+)?)\)/,
-  );
-  expect(slide, transform).not.toBeNull();
-  expect(Math.abs(Number(slide![1]))).toBeGreaterThan(20);
-  expect(Math.abs(Number(slide![1]))).toBeLessThan(160);
-  await expect(names).toHaveText(["葱", "番茄"]);
+  await expect(names).toHaveText(["葱"]);
+  const purchased = list.getByRole("region", { name: "已购 / 已有（1）" });
+  await expect(purchased.locator(".shopping-name")).toHaveText(["番茄"]);
   await expect(tomato).toBeChecked();
   await expect(tomato).toBeFocused();
   await expect(
@@ -362,7 +356,8 @@ test("checking an item moves it after the unchecked ones in its group without re
     node.focus({ preventScroll: true }),
   );
   await persistMenuAction(page, () => page.keyboard.press("Space"));
-  await expect(pantryNames).toHaveText([...pantryOrder.slice(1), "盐"]);
+  await expect(pantryNames).toHaveText(pantryOrder.slice(1));
+  await expect(purchased.locator(".shopping-name")).toHaveText(["盐"]);
   await expect(salt).toBeChecked();
   await expect(salt).toBeFocused();
   await expect(pantry).toHaveAttribute("aria-expanded", "true");
@@ -376,7 +371,7 @@ test("checking an item moves it after the unchecked ones in its group without re
     node.focus({ preventScroll: true }),
   );
   await persistMenuAction(page, () => page.keyboard.press("Space"));
-  await expect(names).toHaveText(["葱", "番茄"]);
+  await expect(names).toHaveText(["葱"]);
   await expect(tomato.locator("..")).toHaveCSS("transition-duration", "0s");
   await persistMenuAction(page, () => page.keyboard.press("Space"));
   await expect(names).toHaveText(["番茄", "葱"]);

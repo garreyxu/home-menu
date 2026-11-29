@@ -26,6 +26,19 @@ export function isInStock(item: StockItem) {
 const optionalMarker =
   /\(\s*(?:optional|可选)\s*\)|（\s*(?:optional|可选)\s*）/gi;
 
+export function splitIngredientAlternatives(ingredient: string) {
+  // Lift parenthesized alternatives, then discard notes before splitting on OR.
+  return normalizeIngredientName(
+    ingredient.replace(
+      /\(\s*或\s*([^()]*)\)|（\s*或\s*([^（）]*)）/g,
+      "或$1$2",
+    ),
+  )
+    .split(/[或/／]/)
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
+
 export function matchDish(
   dish: MatchableDish,
   inventory: readonly StockItem[],
@@ -55,16 +68,7 @@ export function matchDish(
   for (const part of dish.ingredients.split(/[，,]/)) {
     const withoutOptional = part.replace(optionalMarker, "");
     const optional = withoutOptional !== part;
-    // Lift parenthesized alternatives, then discard notes before splitting on OR.
-    const names = normalizeIngredientName(
-      withoutOptional.replace(
-        /\(\s*或\s*([^()]*)\)|（\s*或\s*([^（）]*)）/g,
-        "或$1$2",
-      ),
-    )
-      .split(/[或/／]/)
-      .map((name) => name.trim())
-      .filter(Boolean);
+    const names = splitIngredientAlternatives(withoutOptional);
     if (!names.length) continue;
 
     // Visit every available alternative so the UI can surface all use-first choices.

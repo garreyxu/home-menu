@@ -17,122 +17,34 @@ import {
   type ShoppingData,
 } from "@/app/shopping-actions";
 import {
-  partitionByChecked,
+  shoppingSections,
   shoppingRows,
-  type ShoppingRow,
+  type ShoppingDisplayRow,
 } from "@/lib/shopping-list";
 import { formatWeekRange } from "@/server/week";
-
-const REORDER_MS = 180;
-
-function orderedShoppingRows(
-  rows: readonly ShoppingRow[],
-  checked: readonly string[],
-) {
-  const bought = new Set(checked);
-  return partitionByChecked(
-    rows.map((row) => ({ ...row, checked: bought.has(row.name) })),
-  );
-}
-
-function orderKey(rows: readonly { name: string }[]) {
-  return rows.map((row) => row.name).join("\0");
-}
-
-/** Slide a row from its previous slot. Offset ignores scroll and transforms. */
-function useReorderMotion<T extends HTMLElement>(
-  signature: string,
-  enabled = true,
-) {
-  const ref = useRef<T>(null);
-  const previous = useRef(new Map<string, number>());
-  const generation = useRef(0);
-  useLayoutEffect(() => {
-    const root = ref.current;
-    if (!root || !enabled) {
-      previous.current = new Map();
-      return;
-    }
-    const rows = [
-      ...root.querySelectorAll<HTMLElement>(":scope > .shopping-row"),
-    ];
-    const reduce = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    const next = new Map<string, number>();
-    const moves: { row: HTMLElement; delta: number }[] = [];
-    for (const row of rows) {
-      const name = row.dataset.ingredient;
-      if (!name) continue;
-      const top = row.offsetTop;
-      next.set(name, top);
-      const from = previous.current.get(name);
-      if (reduce || from === undefined) continue;
-      const delta = from - top;
-      if (Math.abs(delta) < 1) continue;
-      moves.push({ row, delta });
-    }
-    const token = ++generation.current;
-    for (const { row, delta } of moves) {
-      row.style.transition = "none";
-      row.style.transform = `translateY(${delta}px)`;
-    }
-    if (moves.length) root.getBoundingClientRect();
-    for (const { row } of moves) {
-      row.style.transition = `transform ${REORDER_MS}ms ease-out`;
-      row.style.transform = "";
-      const done = (event: Event) => {
-        if (token !== generation.current) return;
-        if (
-          !(event instanceof TransitionEvent) ||
-          event.propertyName !== "transform"
-        )
-          return;
-        row.style.transition = "";
-        row.removeEventListener("transitionend", done);
-      };
-      row.addEventListener("transitionend", done);
-    }
-    previous.current = next;
-  }, [signature, enabled]);
-  return ref;
-}
 
 function ShoppingGroup({
   name,
   rows,
-  checked,
   render,
+  purchased = false,
 }: {
   name: string;
-  rows: ShoppingRow[];
-  checked: readonly string[];
-  render: (item: ShoppingRow) => ReactNode;
+  rows: ShoppingDisplayRow[];
+  render: (item: ShoppingDisplayRow) => ReactNode;
+  purchased?: boolean;
 }) {
-  const ordered = orderedShoppingRows(rows, checked);
-  const ref = useReorderMotion<HTMLElement>(orderKey(ordered));
   return (
-    <section ref={ref} className="shopping-group" aria-label={name}>
+    <section
+      className={
+        purchased ? "shopping-group shopping-purchased" : "shopping-group"
+      }
+      aria-label={name}
+    >
       <h3 className="font-brush">{name}</h3>
-      {ordered.map(render)}
+      {rows.map(render)}
     </section>
   );
-}
-
-function PantryRows({
-  rows,
-  checked,
-  open,
-  render,
-}: {
-  rows: ShoppingRow[];
-  checked: readonly string[];
-  open: boolean;
-  render: (item: ShoppingRow) => ReactNode;
-}) {
-  const ordered = orderedShoppingRows(rows, checked);
-  const ref = useReorderMotion<HTMLDivElement>(orderKey(ordered), open);
-  return <div ref={ref}>{ordered.map(render)}</div>;
 }
 
 export function ShoppingListButton({
@@ -196,6 +108,7 @@ function ShoppingSheet({
     pageY: number;
     list: number;
     focus: HTMLElement | null;
+    ingredient?: string;
   } | null>(null);
   const invalidate = useCallback(() => {
     version.current++;
@@ -254,7 +167,13 @@ function ShoppingSheet({
     if (scroller instanceof HTMLElement) scroller.scrollTop = held.list;
     if (window.scrollY !== held.pageY)
       window.scrollTo(window.scrollX, held.pageY);
-    const focus = held.focus;
+    const focus = held.focus?.isConnected
+      ? held.focus
+      : held.ingredient
+        ? dialog.current?.querySelector<HTMLInputElement>(
+            `.shopping-row[data-ingredient="${CSS.escape(held.ingredient)}"] input`,
+          )
+        : undefined;
     if (
       focus?.isConnected &&
       document.activeElement !== focus &&
@@ -267,15 +186,22 @@ function ShoppingSheet({
   async function change(name?: string, checked?: boolean) {
     if (!data || pending.current) return;
     const scroller = dialog.current?.querySelector(".shopping-scroll");
+    const active = document.activeElement;
     place.current = {
       pageY: window.scrollY,
       list: scroller instanceof HTMLElement ? scroller.scrollTop : 0,
-      focus:
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null,
+      focus: active instanceof HTMLElement ? active : null,
+      ingredient:
+        active?.closest<HTMLElement>(".shopping-row")?.dataset.ingredient,
     };
     const previous = data;
+    if (name && !checked && data.list.pantry.some((item) => item.name === name))
+      setPantryOpen(true);
+    const defaults = name
+      ? []
+      : data.stockHints
+          .filter(({ status }) => status === "in_stock")
+          .map(({ name }) => name);
     pending.current = true;
     version.current++;
     setBusy(true);
@@ -286,7 +212,10 @@ function ShoppingSheet({
         ? checked
           ? [...data.checked, name]
           : data.checked.filter((item) => item !== name)
-        : [],
+        : defaults,
+      autoChecked: name
+        ? data.autoChecked.filter((item) => item !== name)
+        : defaults,
     });
     setConfirm(false);
     try {
@@ -310,8 +239,16 @@ function ShoppingSheet({
   }
   const allRows = data ? shoppingRows(data.list) : [];
   const bought = data?.checked.length ?? 0;
-  function row(item: ShoppingRow) {
-    const checked = data!.checked.includes(item.name);
+  const sections =
+    data &&
+    shoppingSections(
+      data.list,
+      data.checked,
+      data.autoChecked,
+      data.stockHints,
+    );
+  function row(item: ShoppingDisplayRow) {
+    const { checked } = item;
     return (
       <label
         key={item.name}
@@ -323,7 +260,7 @@ function ShoppingSheet({
           type="checkbox"
           checked={checked}
           aria-disabled={busy}
-          aria-label={`${item.name}，${item.dishes.join("、")}要用，${checked ? "已买" : "未买"}`}
+          aria-label={`${item.name}，${item.dishes.join("、")}要用，${checked ? "已买" : "未买"}${item.badge ? `，${item.badge}` : ""}`}
           onChange={() => {
             void change(item.name, !checked);
           }}
@@ -340,6 +277,9 @@ function ShoppingSheet({
           </span>
           {item.optional ? (
             <small className="shopping-optional">（可选）</small>
+          ) : null}
+          {item.badge ? (
+            <small className="shopping-stock">{item.badge}</small>
           ) : null}
         </span>
         <span className="shopping-dishes" title={item.dishes.join("、")}>
@@ -430,17 +370,16 @@ function ShoppingSheet({
                 去菜单挑挑
               </a>
             </div>
-          ) : (
+          ) : sections ? (
             <>
               {allRows.length === 0 ? (
                 <p className="shopping-state">这周的菜还没有食材清单</p>
               ) : null}
-              {data.list.groups.map((group) => (
+              {sections.groups.map((group) => (
                 <ShoppingGroup
                   key={group.name}
                   name={group.name}
                   rows={group.rows}
-                  checked={data.checked}
                   render={row}
                 />
               ))}
@@ -449,7 +388,7 @@ function ShoppingSheet({
                   这些菜还没有食材：{data.missing.join("、")}
                 </p>
               ) : null}
-              {data.list.pantry.length ? (
+              {sections.pantry.length ? (
                 <section className="shopping-pantry">
                   <button
                     type="button"
@@ -457,28 +396,33 @@ function ShoppingSheet({
                     aria-controls={pantryId}
                     onClick={() => setPantryOpen(!pantryOpen)}
                   >
-                    家里常备（{data.list.pantry.length}）
-                    {pantryOpen ? "▾" : "▸"}
+                    家里常备（{sections.pantry.length}）{pantryOpen ? "▾" : "▸"}
                   </button>
                   <div id={pantryId} hidden={!pantryOpen}>
                     <p>看一眼家里还有没有</p>
-                    <PantryRows
-                      rows={data.list.pantry}
-                      checked={data.checked}
-                      open={pantryOpen}
-                      render={row}
-                    />
+                    {sections.pantry.map(row)}
                   </div>
                 </section>
               ) : null}
+              {sections.purchased.length ? (
+                <ShoppingGroup
+                  name={`已购 / 已有（${sections.purchased.length}）`}
+                  rows={sections.purchased}
+                  render={row}
+                  purchased
+                />
+              ) : null}
             </>
-          )}
+          ) : null}
         </div>
         {data ? (
           <footer className="shopping-footer">
             {confirm ? (
               <div role="group" aria-label="确认清空勾选">
                 <p>把这周的勾都去掉？</p>
+                {data.stockHints.some(({ status }) => status === "in_stock") ? (
+                  <small>库存已有的食材会自动勾选。</small>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => {

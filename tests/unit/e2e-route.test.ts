@@ -4,12 +4,14 @@ const mocks = vi.hoisted(() => ({
   seed: vi.fn(),
   cleanup: vi.fn(),
   leftovers: vi.fn(),
+  shopping: vi.fn(),
 }));
 vi.mock("@/lib/auth/require-session", () => ({
   requireApiSession: mocks.session,
 }));
 vi.mock("@/server/e2e-data", () => ({
   seedE2E: mocks.seed,
+  writeShoppingFixtures: mocks.shopping,
   cleanupE2E: mocks.cleanup,
   leftoversE2E: mocks.leftovers,
   seedDrinkE2E: mocks.seed,
@@ -69,6 +71,41 @@ describe("route environment, session, and data scope", () => {
     expect(mocks.seed).not.toHaveBeenCalled();
     expect(mocks.cleanup).not.toHaveBeenCalled();
   });
+  it.each([
+    { action: "seed-shopping-inventory", week: "2090-01-02" },
+    { action: "seed-shopping-inventory", week: "2026-12-27" },
+    {
+      action: "seed-shopping-inventory",
+      week: "2090-01-01",
+      dishId: "injected",
+    },
+    {
+      action: "cleanup-shopping-inventory",
+      week: "2090-01-01",
+      names: ["鸡蛋"],
+    },
+  ])("rejects invalid shopping fixture inputs: %j", async (body) => {
+    expect((await POST(request({ ...body, runId: "run-1234" }))).status).toBe(
+      400,
+    );
+    expect(mocks.shopping).not.toHaveBeenCalled();
+  });
+
+  it.each(["seed-shopping-inventory", "cleanup-shopping-inventory"])(
+    "limits %s to a run and reserved Sunday",
+    async (action) => {
+      const validWeek = "2090-01-01";
+      expect(
+        (await POST(request({ action, runId: "run-1234", week: validWeek })))
+          .status,
+      ).toBe(200);
+      expect(mocks.shopping).toHaveBeenCalledWith(
+        "run-1234",
+        validWeek,
+        action === "seed-shopping-inventory",
+      );
+    },
+  );
   it("rejects mismatched run headers", async () => {
     expect(
       (

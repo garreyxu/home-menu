@@ -10,6 +10,7 @@ import {
 import {
   buildShoppingList,
   shoppingRows,
+  type ShoppingStockHint,
   type ShoppingList,
 } from "@/lib/shopping-list";
 import { getWeek } from "@/server/menu";
@@ -17,6 +18,8 @@ import { getWeek } from "@/server/menu";
 export type ShoppingData = {
   list: ShoppingList;
   checked: string[];
+  autoChecked: string[];
+  stockHints: ShoppingStockHint[];
   menuEmpty: boolean;
   missing: string[];
 };

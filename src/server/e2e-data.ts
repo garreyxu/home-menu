@@ -1,6 +1,6 @@
 import "server-only";
 import { clearLocalShoppingWeek } from "@/server/shopping-list";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { and, eq, gte, lte, lt, sql, inArray } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { ephemeralDrinks, type EphemeralDrink } from "@/server/drinks";
@@ -11,6 +11,8 @@ import {
   menuItems,
   weeklyMenus,
 } from "@/server/db/schema";
+import { removeInventoryItemsByName } from "@/server/inventory";
+import type { WeekMenu } from "@/server/menu-view";
 import { sampleDishCatalog } from "@/server/sample-catalog";
 import { seedDishes } from "@/server/db/seed-data";
 import { CATEGORY_DISPLAY_ORDER } from "@/server/notion/category-order";
@@ -35,18 +37,12 @@ export function claimedWeekId(runId: string, week: string, label = ""): string {
   const h = owner.slice(0, 16) + tail.slice(0, 16);
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
-type EphemeralWeek = {
-  id: string;
-  weekStart: string;
-  createdAt: Date;
-  items: { createdAt?: Date }[];
-};
 function ephemeralWeeks() {
   // Same shared map as menu.ts; never clear the whole map (other runs own entries).
   const scope = globalThis as typeof globalThis & {
-    __homeMenuEphemeralWeeks?: Map<string, EphemeralWeek>;
+    __homeMenuEphemeralWeeks?: Map<string, WeekMenu>;
   };
-  return (scope.__homeMenuEphemeralWeeks ??= new Map());
+  return (scope.__homeMenuEphemeralWeeks ??= new Map<string, WeekMenu>());
 }
 const ephemeral = () => !process.env.DATABASE_URL?.trim();
 const BREAKFAST_CATEGORY = "早餐";
@@ -130,6 +126,7 @@ export async function cleanupE2E(
       olderThan &&
       (row.createdAt >= olderThan ||
         ("items" in row &&
+          Array.isArray(row.items) &&
           row.items.some(
             (item: { createdAt?: Date }) =>
               item.createdAt && item.createdAt >= olderThan,
@@ -406,7 +403,12 @@ export async function seedE2E(
           })
           .from(dishes)
           .innerJoin(categories, eq(dishes.categoryId, categories.id))
-          .where(sql`${dishes.notionPageId} ~ ${`^e2e:${runId}:[1-9][0-9]*$`}`)
+          .where(
+            and(
+              eq(dishes.isActive, true),
+              sql`${dishes.notionPageId} ~ ${`^e2e:${runId}:[1-9][0-9]*$`}`,
+            ),
+          )
           .orderBy(dishes.notionPageId)
       ).map((d) => ({
         id: d.id,
@@ -442,6 +444,105 @@ export async function seedE2E(
     }
   }
   return { runId, weeks, dishes: catalog };
+}
+
+/** Names are generated server-side. Only the run's reserved week can be seeded. */
+export async function writeShoppingFixtures(
+  runId: string,
+  weekStart: string,
+  seed: boolean,
+) {
+  const owner = claimedWeekId(runId, weekStart).slice(0, 18);
+  const tag = `[e2e:${runId}:${weekStart}]`;
+  const names = [`菠菜 ${tag}`, `鸡蛋 ${tag}`, `番茄 ${tag}`];
+  const notionPageId = `e2e:${runId}:16${weekStart.replaceAll("-", "")}`;
+  const dishName = `买菜单 ${tag}`;
+  const ingredients = names.join("，");
+  const slot = { dayOfWeek: 2, meal: "dinner" } as const;
+
+  try {
+    if (ephemeral()) {
+      const week = ephemeralWeeks().get(weekStart);
+      if (week?.id.slice(0, 18) !== owner) {
+        if (seed) throw new E2EInputError("Week not owned by this run");
+        return;
+      }
+      if (seed) {
+        if (!week.items.some((item) => item.dishId === notionPageId))
+          week.items.push({
+            ...slot,
+            id: randomUUID(),
+            weeklyMenuId: week.id,
+            dishId: notionPageId,
+            dishName,
+            ingredients,
+            createdAt: new Date(),
+          });
+      } else {
+        week.items = week.items.filter((item) => item.dishId !== notionPageId);
+      }
+      return;
+    }
+
+    const db = getDb();
+    const [week] = await db
+      .select({ id: weeklyMenus.id })
+      .from(weeklyMenus)
+      .where(eq(weeklyMenus.weekStart, weekStart));
+    const ownsWeek = week?.id.slice(0, 18) === owner;
+    const dishScope = and(
+      eq(dishes.notionPageId, notionPageId),
+      eq(dishes.name, dishName),
+    );
+    if (seed) {
+      if (!ownsWeek) throw new E2EInputError("Week not owned by this run");
+      const [category] = await db
+        .select({ id: categories.id })
+        .from(categories)
+        .where(eq(categories.name, `e2e-${runId}`));
+      if (!category) throw new E2EInputError("Run category missing");
+      await db
+        .insert(dishes)
+        .values({
+          notionPageId,
+          name: dishName,
+          categoryId: category.id,
+          ingredients,
+          isActive: false,
+        })
+        .onConflictDoNothing();
+      const [dish] = await db
+        .select({ id: dishes.id })
+        .from(dishes)
+        .where(dishScope);
+      if (!dish) throw new E2EInputError("Fixture dish missing");
+      await db
+        .insert(menuItems)
+        .values({
+          ...slot,
+          weeklyMenuId: week.id,
+          dishId: dish.id,
+        })
+        .onConflictDoNothing();
+    } else {
+      if (ownsWeek) {
+        await db
+          .delete(menuItems)
+          .where(
+            and(
+              eq(menuItems.weeklyMenuId, week.id),
+              inArray(
+                menuItems.dishId,
+                db.select({ id: dishes.id }).from(dishes).where(dishScope),
+              ),
+            ),
+          );
+      }
+      await db.delete(dishes).where(dishScope);
+    }
+  } finally {
+    if (!seed) await removeInventoryItemsByName(names.slice(0, 2));
+  }
 }
 
 export function e2eDrinkNotionId(runId: string): string {
