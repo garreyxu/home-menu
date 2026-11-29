@@ -1,6 +1,5 @@
 "use server";
 
-import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { requireSession } from "@/lib/auth/require-session";
@@ -9,8 +8,11 @@ import {
   parseInventoryItem,
   parseInventoryStatus,
 } from "@/lib/inventory-input";
-import { getDb } from "@/server/db";
-import { inventoryItems } from "@/server/db/schema";
+import {
+  insertInventoryItem,
+  removeInventoryItem,
+  updateInventoryItem,
+} from "@/server/inventory";
 import { MenuInputError } from "@/server/week";
 
 async function mutate(write: () => Promise<void>) {
@@ -28,14 +30,14 @@ async function mutate(write: () => Promise<void>) {
   }
 }
 
-function itemById(id: unknown) {
+function parseItemId(id: unknown) {
   if (
     typeof id !== "string" ||
     !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)
   ) {
     throw new MenuInputError("找不到这项食材。");
   }
-  return eq(inventoryItems.id, id);
+  return id.toLowerCase();
 }
 
 export async function addInventoryItem(form: FormData) {
@@ -46,24 +48,15 @@ export async function addInventoryItem(form: FormData) {
       boughtAt: form.get("boughtAt") ?? undefined,
       note: form.get("note"),
     });
-    const [created] = await getDb()
-      .insert(inventoryItems)
-      .values(item)
-      .onConflictDoNothing({ target: inventoryItems.canonicalName })
-      .returning({ id: inventoryItems.id });
-    if (!created) throw new MenuInputError("库存里已经有同名食材。");
+    if (!(await insertInventoryItem(item)))
+      throw new MenuInputError("库存里已经有同名食材。");
   });
 }
 
 export async function changeInventoryStatus(id: string, value: unknown) {
   return mutate(async () => {
     const status = parseInventoryStatus(value);
-    const [updated] = await getDb()
-      .update(inventoryItems)
-      .set({ status })
-      .where(itemById(id))
-      .returning({ id: inventoryItems.id });
-    if (!updated) throw new MenuInputError("这项食材已被删除，请刷新库存。");
+    await updateInventoryItem(parseItemId(id), { status });
   });
 }
 
@@ -73,17 +66,12 @@ export async function editInventoryItem(id: string, form: FormData) {
       boughtAt: form.get("boughtAt"),
       note: form.get("note"),
     });
-    const [updated] = await getDb()
-      .update(inventoryItems)
-      .set(details)
-      .where(itemById(id))
-      .returning({ id: inventoryItems.id });
-    if (!updated) throw new MenuInputError("这项食材已被删除，请刷新库存。");
+    await updateInventoryItem(parseItemId(id), details);
   });
 }
 
 export async function deleteInventoryItem(id: string) {
   return mutate(async () => {
-    await getDb().delete(inventoryItems).where(itemById(id));
+    await removeInventoryItem(parseItemId(id));
   });
 }

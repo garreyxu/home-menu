@@ -1,6 +1,4 @@
-import { inArray } from "drizzle-orm";
-import { getDb } from "@/server/db";
-import { inventoryItems } from "@/server/db/schema";
+import { removeInventoryItemsByName } from "@/server/inventory";
 import { requireApiSession } from "@/lib/auth/require-session";
 import {
   assertE2EWeek,
@@ -89,9 +87,7 @@ export async function POST(request: Request) {
       ) {
         throw new E2EInputError("Invalid inventory names");
       }
-      await getDb()
-        .delete(inventoryItems)
-        .where(inArray(inventoryItems.canonicalName, names));
+      await removeInventoryItemsByName(names);
       return json({ ok: true });
     }
     throw new E2EInputError("Unknown action");

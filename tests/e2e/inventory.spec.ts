@@ -108,11 +108,12 @@ test.describe("fridge inventory", () => {
       const usedUp = page
         .locator("details")
         .filter({ has: page.locator("summary", { hasText: "已用完" }) });
+      const usedUpSummary = usedUp.locator("summary", { hasText: "已用完" });
       await expect(
         usedUp.locator("[data-inventory-item]").filter({ hasText: spinach }),
       ).toHaveCount(1);
       await expect(item).toBeHidden();
-      await usedUp.locator("summary").click();
+      await usedUpSummary.click();
       await expect(item).toBeVisible();
       await submit(page, () =>
         item.getByRole("button", { name: "有", exact: true }).click(),
@@ -144,8 +145,7 @@ test.describe("fridge inventory", () => {
       await expect(
         usedUp.locator("[data-inventory-item]").filter({ hasText: pantry }),
       ).toHaveCount(1);
-      if (!(await pantryItem.isVisible()))
-        await usedUp.locator("summary").click();
+      if (!(await pantryItem.isVisible())) await usedUpSummary.click();
       await submit(page, () =>
         pantryItem.getByRole("button", { name: "删除" }).click(),
       );

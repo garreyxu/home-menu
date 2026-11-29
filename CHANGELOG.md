@@ -18,6 +18,8 @@
 
 ### Internal / Tests
 
+- 本地开发和 CI 未配置数据库时，冰箱库存可使用进程内存储。
+
 - Preview recipe screenshots capture the numbered step seals under whatever section heading the recipe uses, including 步骤 and workstation titles such as 烹煮.
 
 - CI posts a webhook when the checks and preview-e2e workflows finish. Empty webhook secrets skip the call, and a failed post does not fail CI.
