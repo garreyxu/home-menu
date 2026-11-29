@@ -20,7 +20,7 @@ test("week-board recipe footer moves and removes the dish", async ({
 }) => {
   test.skip(!credentials, "E2E credentials are not set");
   test.setTimeout(90_000);
-  const dish = world.dishes.find((entry) => entry.hasRecipe) ?? world.dishes[0];
+  const dish = world.dishes.find((entry) => entry.hasRecipe);
   expect(dish, "seeded dish").toBeTruthy();
   const name = dish!.name;
   await login(page, credentials!.username, credentials!.password);
@@ -40,6 +40,7 @@ test("week-board recipe footer moves and removes the dish", async ({
   await expect(
     catalog.getByRole("button", { name: "从这顿删掉", exact: true }),
   ).toHaveCount(0);
+  await expectMobileRecipeScroll(catalog);
   await catalog.getByRole("button", { name: "关闭", exact: true }).click();
   await expect(catalog).toHaveCount(0);
 
@@ -62,6 +63,10 @@ test("week-board recipe footer moves and removes the dish", async ({
     });
     let recipe = page.getByRole("dialog", { name });
     await expect(recipe).toBeVisible();
+    const footer = recipe.locator(".recipe-board-actions");
+    const footerBox = await footer.boundingBox();
+    await expectMobileRecipeScroll(recipe);
+    expect(await footer.boundingBox()).toEqual(footerBox);
     await clickUncovered(
       recipe.getByRole("button", { name: "移到…", exact: true }),
     );
@@ -199,6 +204,27 @@ test("hold release opens the recipe and hold drag reorders", async ({
     }
   }
 });
+
+async function expectMobileRecipeScroll(dialog: Locator) {
+  const art = dialog.locator(".recipe-art");
+  expect((await art.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.35 + 1);
+  const steps = dialog.locator(".recipe-body ol.recipe-list").first();
+  await expect(steps).toBeAttached();
+
+  // Give short seeded recipes enough content to overflow the full-height sheet.
+  await steps.evaluate((list) => {
+    (list as HTMLElement).style.marginTop = "100vh";
+  });
+  await expect(steps).not.toBeInViewport();
+  await dialog.locator(".recipe-scroll").evaluate((scroll) => {
+    scroll.scrollTop = scroll.scrollHeight;
+  });
+  await expect(art).not.toBeInViewport();
+  await expect(steps).toBeInViewport();
+  await expect(
+    dialog.getByRole("button", { name: "关闭", exact: true }),
+  ).toBeInViewport();
+}
 
 /** Click a point of the control that is not under the Next.js dev indicator. */
 async function clickUncovered(target: Locator) {

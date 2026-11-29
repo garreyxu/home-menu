@@ -34,13 +34,6 @@ test.describe("recipe sheet layout and paper blend", () => {
         expect(box.height).toBeLessThanOrEqual(900 * 0.86 + 1);
         expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(1);
         expect(Math.abs(box.y + box.height / 2 - 450)).toBeLessThan(1);
-        const header = await dialog.locator(".recipe-header").boundingBox();
-        await dialog.locator(".recipe-scroll").evaluate((el) => {
-          el.scrollTop = el.scrollHeight;
-        });
-        expect(await dialog.locator(".recipe-header").boundingBox()).toEqual(
-          header,
-        );
       }
       await dialog.getByRole("button", { name: "＋添加", exact: true }).click();
       await expect(dialog).toHaveCount(0);

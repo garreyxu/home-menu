@@ -168,7 +168,15 @@ export function WeekBoard({
       id={useId()}
       sensors={sensors}
       autoScroll={{ threshold: { x: 0.1, y: 0.1 } }}
-      onDragStart={({ active }) => {
+      onDragStart={({ active, activatorEvent }) => {
+        if (
+          activatorEvent instanceof PointerEvent &&
+          activatorEvent.target instanceof Element
+        ) {
+          activatorEvent.target
+            .closest(".week-chip")
+            ?.setAttribute("data-suppress-click", "");
+        }
         setHeldId(null);
         setDragged(items.find((i) => i.id === active.id) ?? null);
       }}
@@ -334,6 +342,7 @@ export function WeekBoard({
                     flash={flash}
                     onCustom={onCustom}
                     onRemove={onRemove}
+                    onOpenRecipe={onOpenRecipe}
                     heldId={heldId}
                   />
                 ))}
@@ -493,6 +502,7 @@ function Slot({
   items,
   thumbs,
   onRemove,
+  onOpenRecipe,
   onCustom,
   selectingDish,
   onSelect,
@@ -510,6 +520,7 @@ function Slot({
   items: readonly WeekMenuItemView[];
   thumbs: Record<string, string | undefined>;
   onRemove: (item: WeekMenuItemView) => void;
+  onOpenRecipe?: (item: WeekMenuItemView) => void;
   onCustom: (anchor: HTMLElement, item: WeekMenuItemView | null) => void;
   heldId: string | null;
 }) {
@@ -599,6 +610,7 @@ function Slot({
               lifted={heldId === item.id}
               onCustom={onCustom}
               onRemove={onRemove}
+              onOpenRecipe={onOpenRecipe}
             />
           );
         })}
@@ -625,6 +637,7 @@ function Chip({
   mealName,
   lifted = false,
   onRemove,
+  onOpenRecipe,
   onCustom,
 }: {
   interactive: boolean;
@@ -635,6 +648,7 @@ function Chip({
   mealName: string;
   lifted?: boolean;
   onRemove: (item: WeekMenuItemView) => void;
+  onOpenRecipe?: (item: WeekMenuItemView) => void;
   onCustom: (anchor: HTMLElement, item: WeekMenuItemView | null) => void;
 }) {
   const pointerType = useRef("");
@@ -671,6 +685,19 @@ function Chip({
       }}
       onContextMenu={(event) => {
         if (pointerType.current === "touch") event.preventDefault();
+      }}
+      onClick={(event) => {
+        if (
+          !interactive ||
+          pointerType.current !== "mouse" ||
+          event.detail === 0 ||
+          !item.dishId ||
+          item.id.startsWith("pending:") ||
+          (event.target instanceof Element &&
+            event.target.closest(".week-remove, .custom-chip-edit"))
+        )
+          return;
+        onOpenRecipe?.(item);
       }}
       onClickCapture={(event) => {
         if (!event.currentTarget.hasAttribute("data-suppress-click")) return;

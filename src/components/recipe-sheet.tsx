@@ -149,79 +149,81 @@ export function RecipeSheet({
         aria-labelledby={titleId}
         className="recipe-panel frame-panel frame-panel-a"
       >
-        <header className="recipe-header">
-          <div className="recipe-art">
-            {illustration ? (
-              // Static generated illustration; keep responsive files without an optimizer fetch.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={illustration.src}
-                srcSet={illustration.srcSet}
-                sizes="(min-width: 640px) 480px, 100vw"
-                alt=""
-                className="illus-blend recipe-header-image"
-              />
-            ) : (
-              <span
-                className="recipe-art-fallback font-brush"
-                aria-hidden="true"
-              >
-                {Array.from(title)[0]}
-              </span>
-            )}
-          </div>
-          <button
-            ref={closeRef}
-            type="button"
-            className="recipe-close focus-ring"
-            aria-label="关闭"
-            onClick={onClose}
-          >
-            ×
-          </button>
-          <div className="recipe-heading-area">
-            <div className="recipe-toolbar">
-              <h2 id={titleId} className="recipe-title font-brush text-sumi">
-                {title}
-              </h2>
-              <StampButton onClick={onAdd}>＋添加</StampButton>
-            </div>
-            {cookTime || mainIngredient || isTried ? (
-              <div className="recipe-tags">
-                {cookTime ? <span>⏱ {formatCookTime(cookTime)}</span> : null}
-                {mainIngredient ? <span>{mainIngredient}</span> : null}
-                {isTried ? <span>做过</span> : null}
-              </div>
-            ) : null}
-          </div>
-        </header>
+        <button
+          ref={closeRef}
+          type="button"
+          className="recipe-close focus-ring"
+          aria-label="关闭"
+          onClick={onClose}
+        >
+          ×
+        </button>
         <div
           className={cn(
             "recipe-scroll",
             boardActions?.length && "has-board-actions",
           )}
         >
-          {state.status === "loading" ? (
-            <p className="recipe-empty">正在打开做法</p>
-          ) : null}
-          {state.status === "error" ? (
-            <div className="recipe-error">
-              <p>{state.message}</p>
-              <button
-                type="button"
-                className="week-nav-link frame-tag frame-tag-b focus-ring"
-                onClick={() => {
-                  setState({ status: "loading" });
-                  setAttempt((value) => value + 1);
-                }}
-              >
-                再试一次
-              </button>
+          <header className="recipe-header">
+            <div className="recipe-art">
+              {illustration ? (
+                // Static generated illustration; keep responsive files without an optimizer fetch.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={illustration.src}
+                  srcSet={illustration.srcSet}
+                  sizes="(min-width: 640px) 480px, 100vw"
+                  alt=""
+                  className="illus-blend recipe-header-image"
+                />
+              ) : (
+                <span
+                  className="recipe-art-fallback font-brush"
+                  aria-hidden="true"
+                >
+                  {Array.from(title)[0]}
+                </span>
+              )}
             </div>
-          ) : null}
-          {state.status === "ready" ? (
-            <RecipeBody blocks={state.blocks} />
-          ) : null}
+            <div className="recipe-heading-area">
+              <div className="recipe-toolbar">
+                <h2 id={titleId} className="recipe-title font-brush text-sumi">
+                  {title}
+                </h2>
+                <StampButton onClick={onAdd}>＋添加</StampButton>
+              </div>
+              {cookTime || mainIngredient || isTried ? (
+                <div className="recipe-tags">
+                  {cookTime ? <span>⏱ {formatCookTime(cookTime)}</span> : null}
+                  {mainIngredient ? <span>{mainIngredient}</span> : null}
+                  {isTried ? <span>做过</span> : null}
+                </div>
+              ) : null}
+            </div>
+          </header>
+          <div className="recipe-content">
+            {state.status === "loading" ? (
+              <p className="recipe-empty">正在打开做法</p>
+            ) : null}
+            {state.status === "error" ? (
+              <div className="recipe-error">
+                <p>{state.message}</p>
+                <button
+                  type="button"
+                  className="week-nav-link frame-tag frame-tag-b focus-ring"
+                  onClick={() => {
+                    setState({ status: "loading" });
+                    setAttempt((value) => value + 1);
+                  }}
+                >
+                  再试一次
+                </button>
+              </div>
+            ) : null}
+            {state.status === "ready" ? (
+              <RecipeBody blocks={state.blocks} />
+            ) : null}
+          </div>
         </div>
         {boardActions?.length ? (
           <div className="recipe-board-actions">
