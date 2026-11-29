@@ -3,7 +3,12 @@
 import { validateCustomName } from "@/lib/custom-name";
 import { unstable_rethrow } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { MENU_ACTION_ERROR, type MenuActionResult } from "@/lib/menu-slots";
+import { openMainMeals } from "@/lib/menu-recommendations";
+import {
+  MENU_ACTION_ERROR,
+  slotLabel,
+  type MenuActionResult,
+} from "@/lib/menu-slots";
 import { requireSession } from "@/lib/auth/require-session";
 import { DishNotFoundError } from "@/server/menu-errors";
 import {
@@ -16,6 +21,7 @@ import {
 import { toWeekMenuView } from "@/server/week-menu";
 import {
   assertSundayWeekStart,
+  assertDishId,
   assertDayOfWeek,
   assertMeal,
   MenuInputError,
@@ -49,6 +55,7 @@ async function changeSlot(
     }
     const week = await getWeek(slot.weekStart);
     revalidatePath("/");
+    if (added) revalidatePath("/inventory");
     return {
       ok: true,
       week: toWeekMenuView(week, slot.weekStart),
@@ -158,5 +165,60 @@ export async function moveMenuItem(
           ? error.message
           : "没挪成，再试一次",
     };
+  }
+}
+
+export async function addRecommendedDishes(
+  weekStart: string,
+  dishIds: string[],
+) {
+  await requireSession();
+  const added: string[] = [];
+  let message = "";
+  try {
+    assertSundayWeekStart(weekStart);
+    if (!Array.isArray(dishIds) || dishIds.length < 1 || dishIds.length > 5)
+      throw new MenuInputError("Invalid recommendation count");
+
+    const ids = dishIds.map((id) =>
+      assertDishId(typeof id === "string" ? id : ""),
+    );
+    for (const dishId of new Set(ids)) {
+      const week = toWeekMenuView(await getWeek(weekStart), weekStart);
+      const slot = openMainMeals(week)[0];
+      if (!slot) {
+        message = "这周的午餐和晚餐都排满了。";
+        break;
+      }
+      if (week.items.some((item) => item.dishId === dishId)) {
+        message = "这道菜已经在周菜单里了。";
+        continue;
+      }
+      const result = await addMenuItem({
+        ...parseMenuSlot({ ...slot, weekStart, dishId }),
+        onlyIfOpen: true,
+      });
+      if (result.created) {
+        added.push(slotLabel(slot.dayOfWeek, slot.meal));
+      } else {
+        message = "菜单刚被家人改过，已更新。";
+        break;
+      }
+    }
+    return { added, message };
+  } catch (error) {
+    unstable_rethrow(error);
+    return {
+      added,
+      message:
+        error instanceof DishNotFoundError
+          ? MENU_ACTION_ERROR.missingDish
+          : error instanceof MenuInputError
+            ? MENU_ACTION_ERROR.invalid
+            : MENU_ACTION_ERROR.failed,
+    };
+  } finally {
+    revalidatePath("/");
+    revalidatePath("/inventory");
   }
 }

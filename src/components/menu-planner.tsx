@@ -353,6 +353,11 @@ export function MenuPlanner({
       interactive={true}
       onMove={move}
       onToast={(text) => showToast({ tone: "err", text })}
+      recommendationsHref={
+        fridgeRecommendations
+          ? `/inventory?week=${week.weekStart}#weekly-recommendations`
+          : undefined
+      }
       weekStart={week.weekStart}
       currentWeekStart={currentWeekStart}
       todayIso={todayIso}

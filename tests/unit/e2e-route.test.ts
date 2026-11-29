@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   cleanup: vi.fn(),
   leftovers: vi.fn(),
   shopping: vi.fn(),
+  weekly: vi.fn(),
 }));
 vi.mock("@/lib/auth/require-session", () => ({
   requireApiSession: mocks.session,
@@ -16,6 +17,9 @@ vi.mock("@/server/e2e-data", () => ({
   leftoversE2E: mocks.leftovers,
   seedDrinkE2E: mocks.seed,
   cleanupDrinkE2E: mocks.cleanup,
+}));
+vi.mock("@/server/e2e-inventory-matching", () => ({
+  writeWeeklyRecommendationFixtures: mocks.weekly,
 }));
 import { POST } from "@/app/api/e2e/route";
 const request = (body: unknown, header = "run-1234") =>
@@ -106,6 +110,52 @@ describe("route environment, session, and data scope", () => {
       );
     },
   );
+  it.each([
+    { action: "seed-weekly-recommendations", names: ["菠菜"] },
+    {
+      action: "cleanup-weekly-recommendations",
+      names: ["菠菜 [e2e:other-run:0123456789abcdef]"],
+    },
+    {
+      action: "seed-weekly-recommendations",
+      names: ["菠菜 [e2e:run-1234:0123456789abcdef]", "鸡蛋"],
+    },
+    {
+      action: "cleanup-weekly-recommendations",
+      names: ["菠菜 [e2e:run-1234:0123456789abcdef]"],
+      dishId: "injected",
+    },
+  ])(
+    "rejects invalid weekly recommendation fixture scope: %j",
+    async (body) => {
+      expect((await POST(request({ ...body, runId: "run-1234" }))).status).toBe(
+        400,
+      );
+      expect(mocks.weekly).not.toHaveBeenCalled();
+    },
+  );
+
+  it("accepts only the scoped weekly fixture template", async () => {
+    const name = "菠菜 [e2e:run-1234:0123456789abcdef]";
+    expect(
+      (
+        await POST(
+          request({
+            action: "seed-weekly-recommendations",
+            runId: "run-1234",
+            names: [name],
+          }),
+        )
+      ).status,
+    ).toBe(200);
+    expect(mocks.weekly).toHaveBeenCalledWith(
+      "run-1234",
+      "0123456789abcdef",
+      name,
+      true,
+    );
+  });
+
   it("rejects mismatched run headers", async () => {
     expect(
       (
