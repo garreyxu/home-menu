@@ -223,6 +223,7 @@ export function AddToDay({
   open,
   onOpenChange,
   onToggle,
+  standalone = false,
 }: {
   dishId: string;
   dishName: string;
@@ -230,12 +231,14 @@ export function AddToDay({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onToggle: (day: number, meal: Meal) => void;
+  standalone?: boolean;
 }) {
   const desktop = useSyncExternalStore(
     subscribeDesktop,
     () => window.matchMedia("(min-width: 1440px)").matches,
     () => false,
   );
+  const opensDialog = standalone || !desktop;
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [selected, setSelected] = useState<{ day: number; meal: Meal } | null>(
     null,
@@ -261,18 +264,18 @@ export function AddToDay({
         data-slot-trigger="true"
         className="w-full"
         aria-expanded={open}
-        aria-haspopup={desktop ? undefined : "dialog"}
+        aria-haspopup={opensDialog ? "dialog" : undefined}
         onClick={(event) => {
           setAnchor(event.currentTarget);
           setSelected(null);
           onOpenChange(!open);
         }}
       />
-      {open && !desktop ? (
+      {open && opensDialog ? (
         <SlotDialog
           title={`『${dishName}』加到哪一顿？`}
           anchor={anchor}
-          breakpoint={Infinity}
+          breakpoint={standalone ? 1440 : Infinity}
           onClose={() => onOpenChange(false)}
         >
           <SlotTable

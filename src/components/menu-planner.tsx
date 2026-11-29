@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   moveMenuItem,
@@ -60,6 +62,7 @@ export function MenuPlanner({
   todayIso,
   categoryParam,
   weekQuery,
+  fridgeRecommendations,
 }: {
   wall: HomeWall;
   week: WeekMenuView;
@@ -67,6 +70,8 @@ export function MenuPlanner({
   todayIso: string;
   categoryParam: string | null;
   weekQuery: string | null;
+  fridgeRecommendations?:
+    { id: string; name: string; missing: number }[] | null;
 }) {
   const compact = useSyncExternalStore(
     subscribeCompact,
@@ -407,6 +412,19 @@ export function MenuPlanner({
                   {wall.dishes.length}
                 </span>
                 道菜
+                {fridgeRecommendations && (
+                  <Link
+                    href="/inventory#inventory-recommendations"
+                    className="focus-ring ml-2 inline-flex min-h-6 flex-wrap items-center gap-x-2 text-ai hover:underline"
+                  >
+                    <span>冰箱能做</span>
+                    {fridgeRecommendations.map(({ id, name, missing }) => (
+                      <span key={id} className="text-sumi-soft wrap-anywhere">
+                        {name}（{missing ? `差 ${missing} 样` : "现在能做"}）
+                      </span>
+                    ))}
+                  </Link>
+                )}
               </p>
             </div>
             <div className="flex w-full min-w-0 max-w-full flex-wrap items-end justify-end gap-3 sm:w-auto">

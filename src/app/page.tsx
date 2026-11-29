@@ -8,6 +8,9 @@ import { firstQueryValue } from "@/lib/category-filter";
 import { toHomeWall } from "@/lib/home-wall";
 import { illustrationForPage } from "@/server/illustrations";
 import { buildDishWall } from "@/server/menu-view";
+import { isInStock, rankCookable } from "@/lib/inventory-matching";
+import { listInventory } from "@/server/inventory";
+import { listInventoryDishes } from "@/server/inventory-catalog";
 import { listDishesByCategory } from "@/server/menu";
 import { isSundayWeekStart, pacificDateIso, toWeekStart } from "@/server/week";
 import { loadWeekMenu } from "@/server/week-menu";
@@ -27,10 +30,18 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const weekParam = firstQueryValue(params.week);
   const weekQuery =
     weekParam && isSundayWeekStart(weekParam) ? weekParam : null;
-  const catalog = await listDishesByCategory();
+  const now = new Date();
+  const today = pacificDateIso(now);
+  const [catalog, week, inventory] = await Promise.all([
+    listDishesByCategory(),
+    loadWeekMenu(weekQuery),
+    listInventory(),
+  ]);
+  const fridge = inventory.some(isInStock)
+    ? rankCookable(await listInventoryDishes(), inventory, today)
+    : null;
   const built = buildDishWall(catalog, categoryParam);
   const wall = toHomeWall(built, illustrationForPage, catalog);
-  const week = await loadWeekMenu(weekQuery);
 
   return (
     <div className="overflow-x-clip">
@@ -38,8 +49,15 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       <MenuPlanner
         wall={wall}
         week={week}
-        currentWeekStart={toWeekStart(new Date())}
-        todayIso={pacificDateIso(new Date())}
+        currentWeekStart={toWeekStart(now)}
+        todayIso={today}
+        fridgeRecommendations={
+          fridge?.slice(0, 2).map(({ dish, missingIngredients }) => ({
+            id: dish.id,
+            name: dish.name,
+            missing: missingIngredients.length,
+          })) ?? null
+        }
         categoryParam={categoryParam}
         weekQuery={weekQuery}
       />

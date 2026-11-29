@@ -20,7 +20,7 @@ function localInventory() {
   return (scope.__homeMenuLocalInventory ??= new Map<string, InventoryItem>());
 }
 
-function hasLocalInventory() {
+export function hasLocalInventory() {
   return (
     process.env.VERCEL_ENV === undefined && !process.env.DATABASE_URL?.trim()
   );
