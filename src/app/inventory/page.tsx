@@ -4,7 +4,10 @@ import { SceneHeader } from "@/components/scene-header";
 import { StampButton } from "@/components/stamp-button";
 import { requireSession } from "@/lib/auth/require-session";
 import { isInStock, rankCookable } from "@/lib/inventory-matching";
-import { listInventoryDishes } from "@/server/inventory-catalog";
+import {
+  listInventoryDishes,
+  weeklyRecommendationCatalog,
+} from "@/server/inventory-catalog";
 import { loadWeekMenu } from "@/server/week-menu";
 import { firstQueryValue } from "@/lib/category-filter";
 import { recommendationPool } from "@/lib/menu-recommendations";
@@ -163,7 +166,14 @@ export default async function InventoryPage({
         {week && (
           <WeeklyRecommendations
             key={week.weekStart}
-            pool={recommendationPool(catalog, items, today, week)}
+            pool={recommendationPool(
+              e2eEnabled(process.env)
+                ? weeklyRecommendationCatalog(catalog, week.weekStart)
+                : catalog,
+              items,
+              today,
+              week,
+            )}
             week={week}
           />
         )}

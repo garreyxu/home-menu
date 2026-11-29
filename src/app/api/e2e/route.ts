@@ -41,6 +41,9 @@ export async function POST(request: Request) {
     const shoppingFixture =
       action === "seed-shopping-inventory" ||
       action === "cleanup-shopping-inventory";
+    const weeklyFixture =
+      action === "seed-weekly-recommendations" ||
+      action === "cleanup-weekly-recommendations";
     // No arbitrary data selectors: reject misspelled or injected scope fields.
     const allowed = [
       "action",
@@ -53,15 +56,15 @@ export async function POST(request: Request) {
             ? ["names", "rawTexts"]
             : shoppingFixture
               ? ["week"]
-              : [
-                    "cleanup-inventory",
-                    "seed-inventory-matching",
-                    "cleanup-inventory-matching",
-                    "seed-weekly-recommendations",
-                    "cleanup-weekly-recommendations",
-                  ].includes(action)
-                ? ["names"]
-                : []),
+              : weeklyFixture
+                ? ["week", "names"]
+                : [
+                      "cleanup-inventory",
+                      "seed-inventory-matching",
+                      "cleanup-inventory-matching",
+                    ].includes(action)
+                  ? ["names"]
+                  : []),
     ];
     if (Object.keys(body).some((key) => !allowed.includes(key)))
       throw new E2EInputError("Unknown field");
@@ -132,10 +135,7 @@ export async function POST(request: Request) {
       }
       return json({ ok: true });
     }
-    if (
-      action === "seed-weekly-recommendations" ||
-      action === "cleanup-weekly-recommendations"
-    ) {
+    if (weeklyFixture) {
       const { names } = body;
       const suffix =
         Array.isArray(names) && typeof names[0] === "string"
@@ -147,9 +147,16 @@ export async function POST(request: Request) {
         names[0] !== `菠菜 [e2e:${runId}:${suffix}]`
       )
         throw new E2EInputError("Invalid weekly recommendation fixture name");
+      assertE2EWeek(body.week);
       const seed = action === "seed-weekly-recommendations";
       try {
-        await writeWeeklyRecommendationFixtures(runId, suffix, names[0], seed);
+        await writeWeeklyRecommendationFixtures(
+          runId,
+          body.week,
+          suffix,
+          names[0],
+          seed,
+        );
       } finally {
         if (!seed) await removeInventoryItemsByName(names);
       }

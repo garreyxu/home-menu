@@ -125,6 +125,11 @@ describe("route environment, session, and data scope", () => {
       names: ["菠菜 [e2e:run-1234:0123456789abcdef]"],
       dishId: "injected",
     },
+    {
+      action: "seed-weekly-recommendations",
+      week: "2026-12-27",
+      names: ["菠菜 [e2e:run-1234:0123456789abcdef]"],
+    },
   ])(
     "rejects invalid weekly recommendation fixture scope: %j",
     async (body) => {
@@ -137,6 +142,7 @@ describe("route environment, session, and data scope", () => {
 
   it("accepts only the scoped weekly fixture template", async () => {
     const name = "菠菜 [e2e:run-1234:0123456789abcdef]";
+    const week = "2090-01-08";
     expect(
       (
         await POST(
@@ -144,12 +150,14 @@ describe("route environment, session, and data scope", () => {
             action: "seed-weekly-recommendations",
             runId: "run-1234",
             names: [name],
+            week,
           }),
         )
       ).status,
     ).toBe(200);
     expect(mocks.weekly).toHaveBeenCalledWith(
       "run-1234",
+      week,
       "0123456789abcdef",
       name,
       true,

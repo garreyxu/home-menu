@@ -45,7 +45,10 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
   try {
     expect(
       (
-        await dataAction(dataRequest, "seed-weekly-recommendations", { names })
+        await dataAction(dataRequest, "seed-weekly-recommendations", {
+          week,
+          names,
+        })
       ).status(),
     ).toBe(200);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -150,6 +153,7 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
         expect(
           (
             await dataAction(dataRequest, "cleanup-weekly-recommendations", {
+              week,
               names,
             })
           ).status(),
