@@ -20,6 +20,7 @@ async function mutate(write: () => Promise<void>) {
   try {
     await write();
     revalidatePath("/inventory");
+    revalidatePath("/");
     return { ok: true } as const;
   } catch (error) {
     unstable_rethrow(error);

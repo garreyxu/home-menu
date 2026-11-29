@@ -3,6 +3,10 @@ import { EmptyMenu } from "@/components/empty-menu";
 import { SceneHeader } from "@/components/scene-header";
 import { StampButton } from "@/components/stamp-button";
 import { requireSession } from "@/lib/auth/require-session";
+import { isInStock, rankCookable } from "@/lib/inventory-matching";
+import { listInventoryDishes } from "@/server/inventory-catalog";
+import { loadWeekMenu } from "@/server/week-menu";
+import { InventoryRecommendations } from "./inventory-recommendations";
 import { groupInventory } from "@/lib/inventory";
 import { shouldUseFirst } from "@/lib/inventory-freshness";
 import { siteName } from "@/lib/site";
@@ -21,6 +25,11 @@ export default async function InventoryPage() {
   await requireSession();
   const items = await listInventory();
   const today = pacificDateIso(new Date());
+  const hasStock = items.some(isInStock);
+  const matches = hasStock
+    ? rankCookable(await listInventoryDishes(), items, today)
+    : [];
+  const week = matches.length > 0 ? await loadWeekMenu(null) : null;
   const { groups, out } = groupInventory(items);
 
   return (
@@ -74,6 +83,27 @@ export default async function InventoryPage() {
             </ul>
           </details>
         )}
+        <section
+          id="inventory-recommendations"
+          aria-labelledby="inventory-recommendations-heading"
+          className="space-y-2"
+        >
+          <h3
+            id="inventory-recommendations-heading"
+            className="section-title font-brush text-sumi"
+          >
+            现在能做啥
+          </h3>
+          {week ? (
+            <InventoryRecommendations matches={matches} week={week} />
+          ) : (
+            <p className="text-sm text-sumi-soft">
+              {hasStock
+                ? "暂时没有能做或只差一两样的菜。"
+                : "记上手头还有的食材，就能按库存找菜。"}
+            </p>
+          )}
+        </section>
       </main>
     </div>
   );
