@@ -1,5 +1,6 @@
 import { MenuInputError, pacificDateIso } from "@/server/week";
 import {
+  INVENTORY_EAT_TYPES,
   INVENTORY_STATUSES,
   MAX_INVENTORY_NAME,
   MAX_INVENTORY_NOTE,
@@ -9,6 +10,13 @@ export function parseInventoryStatus(value: unknown) {
   const status = INVENTORY_STATUSES.find((status) => status === value);
   if (!status) throw new MenuInputError("请选择有效的库存状态。");
   return status;
+}
+
+export function parseInventoryEatType(value: unknown) {
+  if (value == null || value === "") return "cook";
+  const eatType = INVENTORY_EAT_TYPES.find((type) => type === value);
+  if (!eatType) throw new MenuInputError("请选择有效的食用方式。");
+  return eatType;
 }
 
 export function parseInventoryDetails(input: {

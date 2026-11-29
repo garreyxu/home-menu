@@ -1,10 +1,7 @@
 import { pacificDateIso } from "@/server/week";
 import { MAX_INVENTORY_NAME } from "./inventory";
 
-export const MAX_SCAN_ROWS = 30;
 export const MAX_REVIEW_ROWS = 100;
-export const MAX_SCAN_BYTES = 8 * 1024 * 1024;
-export type ScanMode = "receipt" | "ingredients";
 
 export type IngredientAlias = {
   rawText: string;

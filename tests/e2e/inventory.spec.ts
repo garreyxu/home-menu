@@ -55,10 +55,26 @@ test.describe("fridge inventory", () => {
           .getByRole("link", { name: "库存" }),
       ).toHaveAttribute("aria-current", "page");
 
+      const fallback = page.getByText("手动补充（兜底）", { exact: true });
       const add = page.getByRole("form", { name: "添加食材" });
+      await expect(add).toBeHidden();
+      await expect(
+        page.getByRole("button", { name: /扫小票|拍食材/ }),
+      ).toHaveCount(0);
+
+      const ready = page.getByRole("region", { name: "马上能吃" });
+      const cookable = page.getByRole("region", { name: "需要烹饪的推荐菜" });
+      const sync = page.getByRole("button", { name: "从 Notion 同步库存" });
+      await sync.click();
+      await expect(
+        page.getByRole("status").filter({ hasText: "库存同步" }),
+      ).toHaveText(/库存同步 .* PT，新增 1，更新 2，标记没了 0/);
+      await fallback.click();
       for (const name of [spinach, pantry]) {
         await add.getByLabel("食材名称").fill(name);
         await add.getByLabel("库存状态").selectOption("in_stock");
+        if (name === spinach)
+          await add.getByLabel("食用方式").selectOption("leftover");
         await add.getByLabel("购买日期").fill("2020-01-01");
         await add.getByLabel("备注").fill("放在上层");
         await submit(page, () =>
@@ -66,6 +82,14 @@ test.describe("fridge inventory", () => {
         );
         await expect(row(page, name)).toContainText("放在上层");
       }
+
+      const leftover = ready.getByRole("listitem").filter({ hasText: spinach });
+      await expect(leftover.getByText("剩饭剩菜")).toBeVisible();
+      await expect(leftover.getByText("该先用")).toBeVisible();
+      await expect(ready.getByText(pantry, { exact: true })).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: /扫小票|拍食材/ }),
+      ).toHaveCount(0);
 
       await add.getByLabel("食材名称").fill(`  ${spinach}  `);
       await submit(page, () =>
@@ -85,6 +109,9 @@ test.describe("fridge inventory", () => {
       ]) {
         await page.setViewportSize(viewport);
         await expect(item).toBeVisible();
+        await expect(ready).toBeVisible();
+        await expect(cookable).toBeVisible();
+        await expect(sync).toBeVisible();
         const overflow = await page.evaluate(
           () =>
             document.documentElement.scrollWidth -
@@ -102,6 +129,7 @@ test.describe("fridge inventory", () => {
       await expect(
         item.getByRole("button", { name: "快没了", exact: true }),
       ).toHaveAttribute("aria-pressed", "true");
+      await expect(leftover.getByText("快没了")).toBeVisible();
       await submit(page, () =>
         item.getByRole("button", { name: "没了", exact: true }).click(),
       );
@@ -113,6 +141,7 @@ test.describe("fridge inventory", () => {
         usedUp.locator("[data-inventory-item]").filter({ hasText: spinach }),
       ).toHaveCount(1);
       await expect(item).toBeHidden();
+      await expect(leftover).toHaveCount(0);
       await usedUpSummary.click();
       await expect(item).toBeVisible();
       await submit(page, () =>

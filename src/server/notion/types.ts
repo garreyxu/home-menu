@@ -13,6 +13,7 @@ export type NotionProperty = {
   multi_select?: { name?: string }[] | null;
   checkbox?: boolean;
   number?: number | null;
+  date?: { start?: string | null } | null;
   status?: { name?: string } | null;
   url?: string | null;
   files?: NotionFileItem[] | null;

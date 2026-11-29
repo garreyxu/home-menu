@@ -5,6 +5,7 @@ import { unstable_rethrow } from "next/navigation";
 import { requireSession } from "@/lib/auth/require-session";
 import {
   parseInventoryDetails,
+  parseInventoryEatType,
   parseInventoryItem,
   parseInventoryStatus,
 } from "@/lib/inventory-input";
@@ -56,7 +57,12 @@ export async function addInventoryItem(form: FormData) {
       boughtAt: form.get("boughtAt") ?? undefined,
       note: form.get("note"),
     });
-    if (!(await insertInventoryItem(item)))
+    if (
+      !(await insertInventoryItem({
+        ...item,
+        eatType: parseInventoryEatType(form.get("eatType")),
+      }))
+    )
       throw new MenuInputError("库存里已经有同名食材。");
   });
 }
@@ -74,7 +80,12 @@ export async function editInventoryItem(id: string, form: FormData) {
       boughtAt: form.get("boughtAt"),
       note: form.get("note"),
     });
-    await updateInventoryItem(parseItemId(id), details);
+    await updateInventoryItem(parseItemId(id), {
+      ...details,
+      ...(form.has("eatType")
+        ? { eatType: parseInventoryEatType(form.get("eatType")) }
+        : {}),
+    });
   });
 }
 
