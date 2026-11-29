@@ -2,7 +2,10 @@ import {
   writeMatchingFixtures,
   writeWeeklyRecommendationFixtures,
 } from "@/server/e2e-inventory-matching";
-import { removeInventoryItemsByName } from "@/server/inventory";
+import {
+  deleteIngredientAliases,
+  removeInventoryItemsByName,
+} from "@/server/inventory";
 import { requireApiSession } from "@/lib/auth/require-session";
 import {
   assertE2EWeek,
@@ -46,17 +49,19 @@ export async function POST(request: Request) {
         ? ["label", "attempt", "count", "dishCount"]
         : action === "cleanup"
           ? ["weeks"]
-          : shoppingFixture
-            ? ["week"]
-            : [
-                  "cleanup-inventory",
-                  "seed-inventory-matching",
-                  "cleanup-inventory-matching",
-                  "seed-weekly-recommendations",
-                  "cleanup-weekly-recommendations",
-                ].includes(action)
-              ? ["names"]
-              : []),
+          : action === "cleanup-inventory-intake"
+            ? ["names", "rawTexts"]
+            : shoppingFixture
+              ? ["week"]
+              : [
+                    "cleanup-inventory",
+                    "seed-inventory-matching",
+                    "cleanup-inventory-matching",
+                    "seed-weekly-recommendations",
+                    "cleanup-weekly-recommendations",
+                  ].includes(action)
+                ? ["names"]
+                : []),
     ];
     if (Object.keys(body).some((key) => !allowed.includes(key)))
       throw new E2EInputError("Unknown field");
@@ -148,6 +153,25 @@ export async function POST(request: Request) {
       } finally {
         if (!seed) await removeInventoryItemsByName(names);
       }
+      return json({ ok: true });
+    }
+    if (action === "cleanup-inventory-intake") {
+      const scope = new RegExp(` \\(e2e:${runId}:[a-f0-9]{16}\\)$`);
+      const scoped = (values: unknown): values is string[] =>
+        Array.isArray(values) &&
+        values.length > 0 &&
+        values.length <= 8 &&
+        values.every(
+          (value: unknown) =>
+            typeof value === "string" &&
+            value.length <= 200 &&
+            scope.test(value),
+        );
+      const { names, rawTexts } = body;
+      if (!scoped(names) || !scoped(rawTexts))
+        throw new E2EInputError("Invalid intake fixture names");
+      await deleteIngredientAliases(rawTexts, names);
+      await removeInventoryItemsByName(names);
       return json({ ok: true });
     }
     if (action === "cleanup-inventory") {

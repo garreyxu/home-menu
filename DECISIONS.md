@@ -23,3 +23,10 @@
 - Keep seen dish IDs in the mounted page session for the selected week. Swaps favor unseen options, then wrap to earlier options when needed. Batch swaps can retain the other category to keep the mix. Single swaps keep the other cards in place. Batch swaps move retained cards to different positions when possible.
 - Fill Sunday through Saturday, lunch before dinner. Custom entries occupy slots and all scheduled catalog IDs are excluded. Batch add stops when slots run out or a concurrent change blocks a write, keeping additions that already succeeded. Breakfast is skipped, and excess dishes stay off the menu.
 - Keep 「现在能做啥」 and its slot picker for browsing and choosing a particular meal. Keep the home 「冰箱能做」 teaser for quick matches. The week-board link opens recommendations for the week being viewed.
+
+## PR-5：库存语音与拍照入库
+
+- 拍照用原生 `fetch` 调用 Gemini REST，默认 `gemini-2.5-flash`。图片仅在内存中处理。`e2eEnabled` 时始终走确定性的本地模拟，继续走相同的校验和别名匹配。
+- 确认时批量更新库存和别名。Neon 在同一个事务中写入两张表。同名库存的状态、购买日期和备注以校对列表中最后一行为准。同一原始品名的别名也以最后一行为准。
+- 原始品名保存前去掉首尾空白，把连续 JavaScript `\s` 空白折叠成一个 ASCII 空格，保留大小写。查找忽略大小写，用户确认的别名优先于模型别名。
+- 单次识别最多返回 30 行，校对列表最多保留 100 行。再扫一张沿用最近一次成功识别的模式。服务端接受最多 8 MiB 的图片，部署平台还可能限制整个请求的大小。

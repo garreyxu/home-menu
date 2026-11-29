@@ -13,8 +13,10 @@ import { InventoryRecommendations } from "./inventory-recommendations";
 import { groupInventory } from "@/lib/inventory";
 import { shouldUseFirst } from "@/lib/inventory-freshness";
 import { siteName } from "@/lib/site";
-import { listInventory } from "@/server/inventory";
+import { listIngredientAliases, listInventory } from "@/server/inventory";
 import { pacificDateIso } from "@/server/week";
+import { e2eEnabled } from "@/lib/e2e-guard";
+import { InventoryIntake } from "./inventory-intake";
 import { AddInventoryForm, InventoryRow } from "./inventory-forms";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +30,10 @@ export default async function InventoryPage({
   searchParams,
 }: PageProps<"/inventory">) {
   await requireSession();
-  const items = await listInventory();
+  const [items, aliases] = await Promise.all([
+    listInventory(),
+    listIngredientAliases(),
+  ]);
   const today = pacificDateIso(new Date());
   const hasStock = items.some(isInStock);
   const weekParam = firstQueryValue((await searchParams).week);
@@ -52,6 +57,14 @@ export default async function InventoryPage({
       />
       <main className="mx-auto w-full space-y-6 px-4 pt-2 pb-12 min-[1440px]:px-8 min-[2560px]:px-12">
         <h2 className="section-title font-brush text-sumi">冰箱库存</h2>
+        <InventoryIntake
+          scanConfigured={
+            Boolean(process.env.GEMINI_API_KEY?.trim()) ||
+            e2eEnabled(process.env)
+          }
+          aliases={aliases}
+          canonicalNames={items.map((item) => item.canonicalName)}
+        />
         <AddInventoryForm today={today} />
 
         {items.length === 0 && <EmptyMenu message="冰箱库存还没记上食材。" />}

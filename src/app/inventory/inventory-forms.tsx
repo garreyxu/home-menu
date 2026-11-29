@@ -17,9 +17,10 @@ import {
 } from "@/lib/inventory";
 import type { InventoryItem } from "@/server/inventory";
 
-const fieldClass =
+export const fieldClass =
   "focus-ring block min-h-11 w-full min-w-0 rounded-sm border border-rule bg-paper px-2 py-1 text-base text-sumi";
-const labelClass = "block min-w-0 space-y-1 text-sm font-medium text-sumi";
+export const labelClass =
+  "block min-w-0 space-y-1 text-sm font-medium text-sumi";
 
 function InventoryDetailsFields({
   boughtAt,
