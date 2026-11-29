@@ -17,6 +17,7 @@ export type DishMatch = {
   status: "ready" | "almost" | "missing" | "unknown";
   missingIngredients: string[];
   expiringUsed: string[];
+  stockedCount: number;
 };
 
 export function isInStock(item: StockItem) {
@@ -47,6 +48,7 @@ export function matchDish(
   const stock = new Map(inventory.map((item) => [item.canonicalName, item]));
   const missing = new Set<string>();
   const expiring = new Set<string>();
+  const stockedGroups = new Set<string>();
 
   function available(name: string, assumePantry: boolean) {
     const item = stock.get(name);
@@ -58,10 +60,12 @@ export function matchDish(
   }
 
   if (!dish.ingredients?.trim()) {
+    const stocked = available(dish.name.trim(), false);
     return {
-      status: available(dish.name.trim(), false) ? "ready" : "unknown",
+      status: stocked ? "ready" : "unknown",
       missingIngredients: [],
       expiringUsed: [...expiring],
+      stockedCount: Number(stocked),
     };
   }
 
@@ -73,6 +77,13 @@ export function matchDish(
 
     // Visit every available alternative so the UI can surface all use-first choices.
     const present = names.map((name) => available(name, true)).some(Boolean);
+    if (
+      names.some((name) => {
+        const item = stock.get(name);
+        return item !== undefined && isInStock(item);
+      })
+    )
+      stockedGroups.add(names.join("或"));
     if (!optional && !present) missing.add(names.join("或"));
   }
 
@@ -81,6 +92,7 @@ export function matchDish(
       missing.size === 0 ? "ready" : missing.size <= 2 ? "almost" : "missing",
     missingIngredients: [...missing],
     expiringUsed: [...expiring],
+    stockedCount: stockedGroups.size,
   };
 }
 

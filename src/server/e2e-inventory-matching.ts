@@ -33,6 +33,28 @@ export async function writeMatchingFixtures(
     },
   ];
 
+  await saveFixtures(fixtures, seed);
+}
+
+export async function writeWeeklyRecommendationFixtures(
+  runId: string,
+  suffix: string,
+  name: string,
+  seed: boolean,
+) {
+  const base = BigInt(`0x1${suffix}`).toString();
+  const fixtures = Array.from({ length: 9 }, (_, index) => ({
+    notionPageId: `e2e:${runId}:${base}${index}`,
+    name: `推荐${index + 1} ${name}`,
+    ingredients: `${name}，鸡蛋 [e2e:${runId}:${suffix}]`,
+  }));
+  await saveFixtures(fixtures, seed);
+}
+
+async function saveFixtures(
+  fixtures: { notionPageId: string; name: string; ingredients: string }[],
+  seed: boolean,
+) {
   if (hasLocalInventory()) {
     const saved = localMatchingDishes();
     for (const { notionPageId, name, ingredients } of fixtures) {
@@ -63,7 +85,10 @@ export async function writeMatchingFixtures(
   } else {
     await db.delete(dishes).where(
       and(
-        inArray(dishes.notionPageId, ids),
+        inArray(
+          dishes.notionPageId,
+          fixtures.map(({ notionPageId }) => notionPageId),
+        ),
         inArray(
           dishes.name,
           fixtures.map(({ name }) => name),

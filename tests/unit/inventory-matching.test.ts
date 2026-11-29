@@ -50,6 +50,18 @@ describe("matchDish", () => {
     ).toEqual(["盐"]);
   });
 
+  it("counts actual stock groups once, including stocked optional ingredients", () => {
+    const dish = {
+      name: "炖牛肉",
+      ingredients: "牛腱或牛腩，牛腱或牛腩，葱（可选），盐",
+    };
+    const inventory = [stock("牛腱"), stock("牛腩", "low"), stock("葱")];
+    expect(matchDish(dish, inventory, today).stockedCount).toBe(2);
+    expect(
+      matchDish(dish, [...inventory, stock("盐")], today).stockedCount,
+    ).toBe(3);
+  });
+
   it.each([null, "", "  "])(
     "requires a stocked dish name for blank ingredients (%s)",
     (ingredients) => {

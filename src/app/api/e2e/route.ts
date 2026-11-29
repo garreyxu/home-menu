@@ -1,4 +1,7 @@
-import { writeMatchingFixtures } from "@/server/e2e-inventory-matching";
+import {
+  writeMatchingFixtures,
+  writeWeeklyRecommendationFixtures,
+} from "@/server/e2e-inventory-matching";
 import { removeInventoryItemsByName } from "@/server/inventory";
 import { requireApiSession } from "@/lib/auth/require-session";
 import {
@@ -49,6 +52,8 @@ export async function POST(request: Request) {
                   "cleanup-inventory",
                   "seed-inventory-matching",
                   "cleanup-inventory-matching",
+                  "seed-weekly-recommendations",
+                  "cleanup-weekly-recommendations",
                 ].includes(action)
               ? ["names"]
               : []),
@@ -117,6 +122,29 @@ export async function POST(request: Request) {
       const seed = action === "seed-inventory-matching";
       try {
         await writeMatchingFixtures(runId, names, seed);
+      } finally {
+        if (!seed) await removeInventoryItemsByName(names);
+      }
+      return json({ ok: true });
+    }
+    if (
+      action === "seed-weekly-recommendations" ||
+      action === "cleanup-weekly-recommendations"
+    ) {
+      const { names } = body;
+      const suffix =
+        Array.isArray(names) && typeof names[0] === "string"
+          ? names[0].match(/[a-f0-9]{16}(?=\]$)/)?.[0]
+          : undefined;
+      if (
+        !suffix ||
+        names.length !== 1 ||
+        names[0] !== `菠菜 [e2e:${runId}:${suffix}]`
+      )
+        throw new E2EInputError("Invalid weekly recommendation fixture name");
+      const seed = action === "seed-weekly-recommendations";
+      try {
+        await writeWeeklyRecommendationFixtures(runId, suffix, names[0], seed);
       } finally {
         if (!seed) await removeInventoryItemsByName(names);
       }

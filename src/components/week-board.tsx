@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import {
   useCallback,
   useEffect,
@@ -50,6 +52,7 @@ type PressTarget = {
 };
 
 export function WeekBoard({
+  recommendationsHref,
   weekStart,
   currentWeekStart,
   todayIso,
@@ -74,6 +77,7 @@ export function WeekBoard({
   /** Same move-sheet opener the long-press menu uses. */
   beginMoveRef?: MutableRefObject<((item: WeekMenuItemView) => void) | null>;
   interactive?: boolean;
+  recommendationsHref?: string;
   selectingDish?: { id: string; name: string };
   onSelect?: (day: number, meal: Meal) => void;
   onCancel?: () => void;
@@ -283,6 +287,14 @@ export function WeekBoard({
         >
           ＋ 自定义（外卖、聚餐…）
         </button>
+        {recommendationsHref && (
+          <Link
+            href={recommendationsHref}
+            className="focus-ring ml-2 inline-flex min-h-11 items-center text-sm font-semibold text-ai hover:underline"
+          >
+            周菜单推荐
+          </Link>
+        )}
         {items.length === 0 ? (
           <div className="week-empty">
             <svg

@@ -6,6 +6,9 @@ import { requireSession } from "@/lib/auth/require-session";
 import { isInStock, rankCookable } from "@/lib/inventory-matching";
 import { listInventoryDishes } from "@/server/inventory-catalog";
 import { loadWeekMenu } from "@/server/week-menu";
+import { firstQueryValue } from "@/lib/category-filter";
+import { recommendationPool } from "@/lib/menu-recommendations";
+import { WeeklyRecommendations } from "./weekly-recommendations";
 import { InventoryRecommendations } from "./inventory-recommendations";
 import { groupInventory } from "@/lib/inventory";
 import { shouldUseFirst } from "@/lib/inventory-freshness";
@@ -21,15 +24,18 @@ export const metadata: Metadata = {
   description: "家里共用的食材库存。",
 };
 
-export default async function InventoryPage() {
+export default async function InventoryPage({
+  searchParams,
+}: PageProps<"/inventory">) {
   await requireSession();
   const items = await listInventory();
   const today = pacificDateIso(new Date());
   const hasStock = items.some(isInStock);
-  const matches = hasStock
-    ? rankCookable(await listInventoryDishes(), items, today)
-    : [];
-  const week = matches.length > 0 ? await loadWeekMenu(null) : null;
+  const weekParam = firstQueryValue((await searchParams).week);
+  const [catalog, week] = hasStock
+    ? await Promise.all([listInventoryDishes(), loadWeekMenu(weekParam)])
+    : [[], null];
+  const matches = rankCookable(catalog, items, today);
   const { groups, out } = groupInventory(items);
 
   return (
@@ -83,6 +89,13 @@ export default async function InventoryPage() {
             </ul>
           </details>
         )}
+        {week && (
+          <WeeklyRecommendations
+            key={week.weekStart}
+            pool={recommendationPool(catalog, items, today, week)}
+            week={week}
+          />
+        )}
         <section
           id="inventory-recommendations"
           aria-labelledby="inventory-recommendations-heading"
@@ -94,7 +107,7 @@ export default async function InventoryPage() {
           >
             现在能做啥
           </h3>
-          {week ? (
+          {week && matches.length > 0 ? (
             <InventoryRecommendations matches={matches} week={week} />
           ) : (
             <p className="text-sm text-sumi-soft">

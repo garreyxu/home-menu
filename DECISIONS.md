@@ -14,3 +14,12 @@
 - Shopping and recommendations share alternative parsing. Shopping keeps one displayed row and looks up exact canonical names, with any `in_stock` match taking precedence over `low`.
 - 「清空勾选」 deletes all weekly overrides and reapplies the current inventory defaults.
 - 「家里常备」 starts collapsed and counts unchecked staples. Every checked item goes to 「已购 / 已有」 in original list order. Unchecking a staple opens its restored pantry section so the row can retain keyboard focus.
+
+# Weekly menu recommendations (Fridge Inventory PR-4)
+
+- Show four dishes with six or more open lunch/dinner slots, five with exactly five slots, and the open-slot count with one to four. With all slots occupied, show up to four for browsing and report that lunch and dinner are full when adding.
+- Meat categories start with 猪、牛、鸡、羊、鸭、鹅、鱼、虾、蟹 or 海鲜. All other categories, including 蛋制品、汤、早餐 and unknown categories, are vegetable/other. Keep freshness and match tier order, reserving one place for the other group when needed and available.
+- Count explicitly stocked ingredient groups, including low stock and stocked optional ingredients. Each alternative group counts once. Assumed pantry staples do not count toward this badge.
+- Keep seen dish IDs in the mounted page session for the selected week. Swaps favor unseen options, then wrap to earlier options when needed. Batch swaps can retain the other category to keep the mix. Single swaps keep the other cards in place. Batch swaps move retained cards to different positions when possible.
+- Fill Sunday through Saturday, lunch before dinner. Custom entries occupy slots and all scheduled catalog IDs are excluded. Batch add stops when slots run out or a concurrent change blocks a write, keeping additions that already succeeded. Breakfast is skipped, and excess dishes stay off the menu.
+- Keep 「现在能做啥」 and its slot picker for browsing and choosing a particular meal. Keep the home 「冰箱能做」 teaser for quick matches. The week-board link opens recommendations for the week being viewed.

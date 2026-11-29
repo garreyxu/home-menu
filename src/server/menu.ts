@@ -3,9 +3,10 @@ import "server-only";
 import { validateCustomName, customNameKey } from "@/lib/custom-name";
 import { MenuInputError } from "@/server/week";
 
-import { and, asc, eq, sql, isNull } from "drizzle-orm";
+import { and, asc, eq, sql, isNull, notExists, or } from "drizzle-orm";
 
 import { parseRecipeBlocks, type RecipeBlock } from "@/lib/recipe-blocks";
+import { localMatchingDishes } from "@/server/e2e-inventory-matching";
 import { getDb } from "@/server/db";
 import { seedDishes } from "@/server/db/seed-data";
 import { categories, dishes, menuItems, weeklyMenus } from "@/server/db/schema";
@@ -209,7 +210,7 @@ export async function findDish(
       const dish = category.dishes.find((item) => item.id === id);
       if (dish) return { id: dish.id, name: dish.name };
     }
-    return null;
+    return localMatchingDishes().get(id) ?? null;
   }
 
   const [row] = await getDb()
@@ -285,6 +286,7 @@ export async function addMenuItem(input: {
   dayOfWeek: number;
   meal: string;
   dishId: string;
+  onlyIfOpen?: boolean;
 }): Promise<{ item: MenuItemRecord; created: boolean }> {
   const dayOfWeek = assertDayOfWeek(input.dayOfWeek);
   const meal = assertMeal(input.meal);
@@ -295,9 +297,10 @@ export async function addMenuItem(input: {
     const week = ephemeralGetOrCreate(assertSundayWeekStart(input.weekStart));
     const existing = week.items.find(
       (item) =>
-        item.dayOfWeek === dayOfWeek &&
-        item.meal === meal &&
-        item.dishId === dish.id,
+        (item.dayOfWeek === dayOfWeek &&
+          item.meal === meal &&
+          (input.onlyIfOpen || item.dishId === dish.id)) ||
+        (input.onlyIfOpen && item.dishId === dish.id),
     );
     if (existing) return { item: toStoredItem(existing), created: false };
 
@@ -317,16 +320,50 @@ export async function addMenuItem(input: {
   const week = await getOrCreateWeek(input.weekStart);
   const db = getDb();
 
+  const sameSlot = and(
+    eq(menuItems.dayOfWeek, dayOfWeek),
+    eq(menuItems.meal, meal),
+  );
+  const sameDish = eq(menuItems.dishId, dishId);
+  const existingItem = and(
+    eq(menuItems.weeklyMenuId, week.id),
+    input.onlyIfOpen ? or(sameSlot, sameDish) : and(sameSlot, sameDish),
+  );
+
   let inserted: (typeof menuItems.$inferSelect)[];
   try {
-    inserted = await db
-      .insert(menuItems)
-      .values({
-        weeklyMenuId: week.id,
-        dayOfWeek,
-        meal,
-        dishId: dish.id,
-      })
+    const insert = db.insert(menuItems);
+    const values = { weeklyMenuId: week.id, dayOfWeek, meal, dishId: dish.id };
+    const write = (
+      input.onlyIfOpen
+        ? insert.select(
+            db
+              .select({
+                id: sql<string>`gen_random_uuid()`.as("id"),
+                weeklyMenuId: weeklyMenus.id,
+                dayOfWeek: sql<number>`${dayOfWeek}::smallint`.as(
+                  "day_of_week",
+                ),
+                meal: sql<Meal>`${meal}::meal`.as("meal"),
+                dishId: sql<string>`${dish.id}::uuid`.as("dish_id"),
+                customName: sql<string | null>`null::text`.as("custom_name"),
+                createdAt: sql<Date>`now()`.as("created_at"),
+              })
+              .from(weeklyMenus)
+              .where(
+                and(
+                  eq(weeklyMenus.id, week.id),
+                  notExists(
+                    db
+                      .select({ id: menuItems.id })
+                      .from(menuItems)
+                      .where(existingItem),
+                  ),
+                ),
+              ),
+          )
+        : insert.values(values)
+    )
       .onConflictDoNothing({
         target: [
           menuItems.weeklyMenuId,
@@ -336,6 +373,20 @@ export async function addMenuItem(input: {
         ],
       })
       .returning();
+
+    if (input.onlyIfOpen) {
+      // Serialize recommendation writes for this week before checking occupancy.
+      [, inserted] = await db.batch([
+        db
+          .select({ id: weeklyMenus.id })
+          .from(weeklyMenus)
+          .where(eq(weeklyMenus.id, week.id))
+          .for("no key update"),
+        write,
+      ]);
+    } else {
+      inserted = await write;
+    }
   } catch (error) {
     if (isForeignKeyError(error)) throw new DishNotFoundError();
     throw error;
@@ -348,14 +399,7 @@ export async function addMenuItem(input: {
   const [existing] = await db
     .select()
     .from(menuItems)
-    .where(
-      and(
-        eq(menuItems.weeklyMenuId, week.id),
-        eq(menuItems.dayOfWeek, dayOfWeek),
-        eq(menuItems.meal, meal),
-        eq(menuItems.dishId, dishId),
-      ),
-    )
+    .where(existingItem)
     .limit(1);
 
   if (!existing) {
