@@ -64,12 +64,15 @@ test("shopping sinks stock and purchased items, and resets weekly overrides", as
     await expect(purchased.getByText(tomato, { exact: true })).toHaveCount(0);
     await expect(manual).not.toBeChecked();
 
+    // Each viewport opens the sheet from its own week board.
     for (const [width, height] of [
       [390, 844],
       [1440, 900],
       [3440, 1440],
     ]) {
+      await list.getByRole("button", { name: "关闭买菜单" }).click();
       await page.setViewportSize({ width, height });
+      list = await openShoppingList(page);
       await expect(stockBadge).toBeVisible();
       await expect(lowBadge).toBeVisible();
       await expect(purchasedTitle).toBeVisible();

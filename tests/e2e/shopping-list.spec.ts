@@ -46,7 +46,9 @@ test("shopping checks are shared, week-isolated, and survive removing and re-add
   await pantry.click();
   await expect(list.getByRole("checkbox", { name: /^盐，/ })).toBeVisible();
   await pantry.click();
-  const names = list.locator(".shopping-group .shopping-name");
+  const names = list.locator(
+    ".shopping-group:not(.shopping-purchased) .shopping-name",
+  );
   const originalOrder = await names.allTextContents();
   const eggName = egg.locator("..").locator(".shopping-name");
   await persistMenuAction(page, () => egg.check());

@@ -32,7 +32,7 @@ async function checkOverflow(page: Page) {
 test.describe("fridge recommendations", () => {
   test.skip(!credentials, "E2E_USERNAME and E2E_PASSWORD are not set");
 
-  test("recommends dishes and removes the home affordance when stock is empty", async ({
+  test("recommends dishes and updates recommendations when their stock is removed", async ({
     page,
     dataRequest,
   }) => {
@@ -61,15 +61,17 @@ test.describe("fridge recommendations", () => {
       await expect(fixtureRow).toBeVisible();
 
       const recommendations = page.getByRole("region", { name: "现在能做啥" });
-      const ready = recommendations.getByRole("listitem").filter({
+      const stirFry = recommendations.getByRole("listitem").filter({
         has: page.getByRole("heading", { name: `炒${spinach}`, exact: true }),
       });
       const almost = recommendations.getByRole("listitem").filter({
         has: page.getByRole("heading", { name: `汤 ${spinach}`, exact: true }),
       });
-      await expect(ready.getByText("现在能做", { exact: true })).toBeVisible();
       await expect(
-        ready.getByText(`该先用 ${spinach}`, { exact: true }),
+        stirFry.getByText("现在能做", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        stirFry.getByText(`该先用 ${spinach}`, { exact: true }),
       ).toBeVisible();
       await expect(
         almost.getByText("差 1–2 样", { exact: true }),
@@ -78,7 +80,7 @@ test.describe("fridge recommendations", () => {
         almost.getByText(`还缺 ${names[1]}`, { exact: true }),
       ).toBeVisible();
       await checkOverflow(page);
-      await ready.getByRole("button", { name: "＋添加" }).click();
+      await stirFry.getByRole("button", { name: "＋添加" }).click();
       const slotPicker = page.getByRole("dialog", { name: /加到哪一顿/ });
       await expect(slotPicker).toBeVisible();
       await slotPicker.getByRole("button", { name: "取消" }).click();
@@ -88,15 +90,23 @@ test.describe("fridge recommendations", () => {
       await checkOverflow(page);
       await affordance.click();
       await expect(recommendations).toBeVisible();
+
+      // Keep the recommendation list active even after the spinach is removed.
+      await add.getByLabel("食材名称").fill(names[1]);
+      await add.getByLabel("库存状态").selectOption("in_stock");
+      await add.getByRole("button", { name: "＋添加" }).click();
+      await expect(
+        inventoryItems.getByRole("heading", { name: names[1], exact: true }),
+      ).toBeVisible();
+
       await fixtureRow.getByRole("button", { name: "删除" }).click();
       await expect(fixtureRow).toHaveCount(0);
-      await expect(ready).toHaveCount(0);
-
-      // A shared preview database may contain unrelated household stock.
-      const hasOtherStock =
-        (await inventoryItems.filter({ visible: true }).count()) > 0;
-      await page.goto("/");
-      if (!hasOtherStock) await expect(affordance).toHaveCount(0);
+      await expect(
+        stirFry.getByText("差 1–2 样", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        stirFry.getByText(`还缺 ${spinach}`, { exact: true }),
+      ).toBeVisible();
     } finally {
       const cleanup = await dataAction(
         dataRequest,
