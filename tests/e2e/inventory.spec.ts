@@ -84,12 +84,14 @@ test.describe("fridge inventory", () => {
       }
 
       const leftover = ready.getByRole("button", {
-        name: spinach,
+        name: `${spinach}，该先用`,
         exact: true,
       });
       await expect(
         ready.getByRole("heading", { name: "剩饭剩菜" }),
       ).toBeVisible();
+      await expect(leftover.getByTitle("该先用")).toHaveText("先");
+      await expect(chip.getByTitle("该先用")).toHaveCount(0);
       await leftover.click();
       await expect(item.getByText("该先用")).toBeVisible();
       await page.keyboard.press("Escape");
@@ -107,6 +109,12 @@ test.describe("fridge inventory", () => {
         item.getByRole("button", { name: "快没了", exact: true }).click(),
       );
       await expect(chip.locator("[data-low-stock]")).toBeVisible();
+      const lowLeftover = ready.getByRole("button", {
+        name: `${spinach}，快没了，该先用`,
+        exact: true,
+      });
+      await expect(lowLeftover.locator("[data-low-stock]")).toBeVisible();
+      await expect(lowLeftover.getByTitle("该先用")).toBeVisible();
       await submit(page, () =>
         item.getByRole("button", { name: "没了", exact: true }).click(),
       );
@@ -155,19 +163,22 @@ test.describe("fridge inventory", () => {
     const suffix = `(e2e:${process.env.E2E_RUN_ID}:${randomBytes(8).toString("hex")})`;
     const low = `菠菜 ${suffix}`;
     const out = `鸡精 ${suffix}`;
+    const fresh = `菠菜 (e2e:${process.env.E2E_RUN_ID}:${randomBytes(8).toString("hex")})`;
     try {
       await login(page, credentials!.username, credentials!.password);
       await page.goto("/inventory");
       const fallback = page.getByText("手动补充（兜底）", { exact: true });
       await fallback.click();
       const add = page.getByRole("form", { name: "添加食材" });
-      for (const [name, status] of [
-        [low, "low"],
-        [out, "out"],
+      for (const [name, status, boughtAt] of [
+        [low, "low", "2020-01-01"],
+        [out, "out", "2026-11-29"],
+        [fresh, "in_stock", ""],
       ]) {
         await add.getByLabel("食材名称").fill(name);
         await add.getByLabel("库存状态").selectOption(status);
-        await add.getByLabel("购买日期").fill("2026-11-29");
+        await add.getByLabel("购买日期").fill(boughtAt);
+        await add.getByLabel("食用方式").selectOption("leftover");
         await add.getByLabel("备注").fill("放在上层");
         await submit(page, () =>
           add.getByRole("button", { name: "＋添加" }).click(),
@@ -178,6 +189,12 @@ test.describe("fridge inventory", () => {
 
       const chip = inventoryChip(page, low);
       const details = inventoryDetails(page, low);
+      const ready = page.getByRole("region", { name: "马上能吃" });
+      const useFirstChip = ready.getByRole("button", {
+        name: `${low}，快没了，该先用`,
+        exact: true,
+      });
+      const freshChip = ready.getByRole("button", { name: fresh, exact: true });
       for (const viewport of [
         { width: 390, height: 844 },
         { width: 1440, height: 900 },
@@ -191,13 +208,19 @@ test.describe("fridge inventory", () => {
             ),
           )
           .toBeLessThanOrEqual(0);
+        await expect(useFirstChip.getByTitle("该先用")).toBeVisible();
+        await expect(freshChip).toBeVisible();
+        await expect(freshChip.getByTitle("该先用")).toHaveCount(0);
+        expect((await useFirstChip.boundingBox())!.height).toBe(
+          (await chip.boundingBox())!.height,
+        );
         await expect(page.getByText(out, { exact: true })).toHaveCount(0);
         await expect(chip.locator("[data-low-stock]")).toBeVisible();
         await expect(chip).toHaveAttribute("title", "快没了");
         await expect(details).toHaveCount(0);
         await chip.click();
         await expect(details.getByText("放在上层")).toBeVisible();
-        await expect(details.getByText("2026-11-29")).toBeVisible();
+        await expect(details.getByText("2020-01-01")).toBeVisible();
         await expect(details.getByText("最近更新")).toBeVisible();
         await expect
           .poll(() =>
@@ -221,10 +244,12 @@ test.describe("fridge inventory", () => {
         await expect(details).toHaveCount(0);
       }
     } finally {
-      const cleanup = await dataAction(dataRequest, "cleanup-inventory", {
-        names: [low, out],
-      });
-      expect(cleanup.status(), "inventory cleanup status").toBe(200);
+      for (const names of [[low, out], [fresh]]) {
+        const cleanup = await dataAction(dataRequest, "cleanup-inventory", {
+          names,
+        });
+        expect(cleanup.status(), "inventory cleanup status").toBe(200);
+      }
     }
   });
 });

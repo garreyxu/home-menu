@@ -14,14 +14,18 @@ type ChipItem = Awaited<ReturnType<typeof listInventory>>[number] & {
 export function InventoryChips({
   items,
   today,
+  showUseFirst = false,
 }: {
   items: ChipItem[];
   today: string;
+  showUseFirst?: boolean;
 }) {
   return (
     <ul className="flex flex-wrap gap-x-1.5 gap-y-1">
       {items.map((item) => {
         const lowStock = item.lowStock ?? item.status === "low";
+        const useFirst = shouldUseFirst(item, today);
+        const showBadge = showUseFirst && useFirst;
         return (
           <li key={item.id} className="min-w-0 max-w-full">
             <Popover.Root>
@@ -30,7 +34,15 @@ export function InventoryChips({
                 data-inventory-item
                 className="focus-ring inline-flex min-h-7 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-rule bg-paper px-2.5 py-0.5 text-sm leading-tight text-sumi hover:bg-paper-shade"
                 aria-label={
-                  lowStock ? `${item.canonicalName}，快没了` : undefined
+                  lowStock || showBadge
+                    ? [
+                        item.canonicalName,
+                        lowStock && "快没了",
+                        showBadge && "该先用",
+                      ]
+                        .filter(Boolean)
+                        .join("，")
+                    : undefined
                 }
                 title={lowStock ? "快没了" : undefined}
               >
@@ -44,6 +56,15 @@ export function InventoryChips({
                 <span className="min-w-0 [overflow-wrap:anywhere]">
                   {item.canonicalName}
                 </span>
+                {showBadge && (
+                  <span
+                    aria-hidden="true"
+                    title="该先用"
+                    className="shrink-0 rounded-full bg-rose-50 px-1 text-[10px] leading-none font-bold text-rose-700"
+                  >
+                    先
+                  </span>
+                )}
               </Popover.Trigger>
               <Popover.Portal>
                 <Popover.Positioner
@@ -60,10 +81,7 @@ export function InventoryChips({
                         关闭
                       </Popover.Close>
                     </div>
-                    <InventoryDetails
-                      item={item}
-                      useFirst={shouldUseFirst(item, today)}
-                    />
+                    <InventoryDetails item={item} useFirst={useFirst} />
                   </Popover.Popup>
                 </Popover.Positioner>
               </Popover.Portal>

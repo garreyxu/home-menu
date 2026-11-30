@@ -93,7 +93,7 @@ export default async function InventoryPage({
                   <h4 className="text-xs font-bold text-sumi-soft">
                     {INVENTORY_EAT_TYPE_LABELS[type]}
                   </h4>
-                  <InventoryChips items={entries} today={today} />
+                  <InventoryChips items={entries} today={today} showUseFirst />
                 </div>
               ) : null;
             })
