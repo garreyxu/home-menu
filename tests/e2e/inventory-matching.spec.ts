@@ -53,6 +53,8 @@ test.describe("fridge recommendations", () => {
       await login(page, credentials!.username, credentials!.password);
       await page.goto("/inventory");
 
+      const fallback = page.getByText("手动补充（兜底）", { exact: true });
+      await fallback.click();
       const add = page.getByRole("form", { name: "添加食材" });
       await add.getByLabel("食材名称").fill(spinach);
       await add.getByLabel("库存状态").selectOption("in_stock");
@@ -60,7 +62,9 @@ test.describe("fridge recommendations", () => {
       await add.getByRole("button", { name: "＋添加" }).click();
       await expect(fixtureRow).toBeVisible();
 
-      const recommendations = page.getByRole("region", { name: "现在能做啥" });
+      const recommendations = page.getByRole("region", {
+        name: "需要烹饪的推荐菜",
+      });
       const stirFry = recommendations.getByRole("listitem").filter({
         has: page.getByRole("heading", { name: `炒${spinach}`, exact: true }),
       });
@@ -90,6 +94,8 @@ test.describe("fridge recommendations", () => {
       await checkOverflow(page);
       await affordance.click();
       await expect(recommendations).toBeVisible();
+
+      if (!(await add.isVisible())) await fallback.click();
 
       // Keep the recommendation list active even after the spinach is removed.
       await add.getByLabel("食材名称").fill(names[1]);

@@ -16,7 +16,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { INVENTORY_STATUSES } from "../../lib/inventory";
+import { INVENTORY_EAT_TYPES, INVENTORY_STATUSES } from "../../lib/inventory";
 import type { RecipeBlock } from "@/lib/recipe-blocks";
 import { MEALS } from "../meals";
 
@@ -260,20 +260,36 @@ export const ingredientAliasSourceEnum = pgEnum("ingredient_alias_source", [
   "model",
 ]);
 
-export const inventoryItems = pgTable("inventory_items", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  canonicalName: text("canonical_name").notNull().unique(),
-  status: inventoryStatusEnum("status").notNull(),
-  boughtAt: date("bought_at", { mode: "string" }),
-  note: text("note"),
-  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-});
+export const inventoryEatTypeEnum = pgEnum(
+  "inventory_eat_type",
+  INVENTORY_EAT_TYPES,
+);
+
+export const inventoryItems = pgTable(
+  "inventory_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    canonicalName: text("canonical_name").notNull().unique(),
+    status: inventoryStatusEnum("status").notNull(),
+    eatType: inventoryEatTypeEnum("eat_type").notNull().default("cook"),
+    notionPageId: text("notion_page_id"),
+    category: text("category"),
+    boughtAt: date("bought_at", { mode: "string" }),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("inventory_items_notion_page_id_unique")
+      .on(table.notionPageId)
+      .where(sql`${table.notionPageId} is not null`),
+  ],
+);
 
 export const ingredientAliases = pgTable("ingredient_aliases", {
   id: uuid("id").primaryKey().defaultRandom(),

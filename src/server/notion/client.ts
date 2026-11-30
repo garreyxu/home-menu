@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { readBlockChildrenPage } from "@/server/notion/block-page";
 import { MAIN_INGREDIENT_PROPERTY } from "@/server/notion/category-order";
 import {
@@ -61,6 +62,7 @@ export type NotionReadSession = {
     | { status: "failed" }
   >;
   /** Cocktail pages. Access errors throw NotionRequestError; an empty list does not. */
+  listInventoryPages: () => Promise<NotionListedPage[]>;
   listDrinks: () => Promise<NotionListedPage[]>;
 };
 
@@ -70,11 +72,15 @@ export function openNotionRead(options: {
   dataSourceId: string;
   fetchImpl?: typeof fetch;
   minIntervalMs?: number;
+  signal?: AbortSignal;
 }): NotionReadSession {
   const fetchImpl = options.fetchImpl ?? fetch;
   const wait = createSlotter(options.minIntervalMs ?? 350);
   const notion = (path: string, init?: RequestInit) =>
-    notionRequest(options.token, path, fetchImpl, wait, init);
+    notionRequest(options.token, path, fetchImpl, wait, {
+      ...init,
+      signal: options.signal,
+    });
 
   return {
     async listPages() {
@@ -107,6 +113,18 @@ export function openNotionRead(options: {
       } catch {
         return { status: "failed" };
       }
+    },
+    async listInventoryPages() {
+      const database = await notion(`/databases/${options.databaseId}`);
+      const sources = readDataSources(database);
+      if (
+        !sources.some(
+          (source) => normalizeNotionId(source.id) === options.dataSourceId,
+        )
+      ) {
+        throw new Error("库存数据库与配置的数据源不匹配。");
+      }
+      return queryAllPages(options.dataSourceId, notion, { strict: true });
     },
     async listDrinks() {
       const database = await notion(`/databases/${DRINKS_DATABASE_ID}`);
@@ -170,6 +188,7 @@ type NotionCaller = (path: string, init?: RequestInit) => Promise<unknown>;
 async function queryAllPages(
   dataSourceId: string,
   notion: NotionCaller,
+  options?: { strict: boolean },
 ): Promise<NotionListedPage[]> {
   const pages: NotionListedPage[] = [];
   let cursor: string | undefined;
@@ -191,6 +210,9 @@ async function queryAllPages(
     }
     for (const result of results) {
       const page = readPage(result);
+      if (!page && options?.strict) {
+        throw new Error("Notion 返回了无效的库存页面。");
+      }
       if (!page || page.archived || page.inTrash) continue;
       pages.push(page);
     }
@@ -388,7 +410,9 @@ async function notionRequest(
       const retryAfter = Number(response.headers.get("retry-after"));
       const seconds =
         Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 1;
-      await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+      await sleep(seconds * 1000, undefined, {
+        signal: init?.signal ?? undefined,
+      });
       continue;
     }
     if (!response.ok) {

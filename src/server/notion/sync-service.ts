@@ -1,3 +1,5 @@
+import { syncInventoryFromNotion } from "@/server/notion/inventory-sync";
+import { inventorySyncSummary } from "@/lib/inventory-sync-note";
 import { and, desc, eq, lt } from "drizzle-orm";
 
 import type { Database } from "@/server/db";
@@ -180,6 +182,20 @@ export async function runSync(
     });
     const drinkNote = await drinkNoteForRun(session, db, deadline);
     report.warnings = keepDrinkNote(report.warnings, drinkNote);
+    try {
+      const inventory = await syncInventoryFromNotion(() => db);
+      if (inventory?.held || inventory?.collisions) {
+        report.warnings = keepDrinkNote(
+          report.warnings,
+          inventorySyncSummary(inventory),
+        );
+      }
+    } catch {
+      report.warnings = keepDrinkNote(
+        report.warnings,
+        "冰箱库存：Notion 同步失败，下次会再试。",
+      );
+    }
     await db
       .update(notionSyncRuns)
       .set({

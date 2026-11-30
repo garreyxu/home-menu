@@ -10,6 +10,8 @@ import {
 import { StampButton } from "@/components/stamp-button";
 import { frameLetter } from "@/lib/frames";
 import {
+  INVENTORY_EAT_TYPES,
+  INVENTORY_EAT_TYPE_LABELS,
   INVENTORY_STATUSES,
   INVENTORY_STATUS_LABELS,
   MAX_INVENTORY_NAME,
@@ -23,14 +25,26 @@ export const labelClass =
   "block min-w-0 space-y-1 text-sm font-medium text-sumi";
 
 function InventoryDetailsFields({
+  eatType = "cook",
   boughtAt,
   note,
 }: {
+  eatType?: InventoryItem["eatType"];
   boughtAt: string | null;
   note?: string | null;
 }) {
   return (
     <>
+      <label className={labelClass}>
+        <span>食用方式</span>
+        <select className={fieldClass} name="eatType" defaultValue={eatType}>
+          {INVENTORY_EAT_TYPES.map((type) => (
+            <option key={type} value={type}>
+              {INVENTORY_EAT_TYPE_LABELS[type]}
+            </option>
+          ))}
+        </select>
+      </label>
       <label className={labelClass}>
         <span>购买日期</span>
         <input
@@ -77,7 +91,7 @@ export function AddInventoryForm({ today }: { today: string }) {
     >
       <fieldset
         disabled={pending}
-        className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,2fr)_auto]"
+        className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,2fr)_auto]"
       >
         <label className={labelClass}>
           <span>食材名称</span>
@@ -206,7 +220,8 @@ export function InventoryRow({
           >
             <fieldset disabled={pending} className="min-w-0 space-y-2">
               <InventoryDetailsFields
-                key={JSON.stringify([item.boughtAt, item.note])}
+                key={JSON.stringify([item.boughtAt, item.note, item.eatType])}
+                eatType={item.eatType}
                 boughtAt={item.boughtAt}
                 note={item.note}
               />

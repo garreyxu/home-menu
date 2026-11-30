@@ -42,3 +42,23 @@ export function readNotionConfig(): {
     dataSourceId: normalizeNotionId(dataSourceId),
   };
 }
+
+export function inventoryNotionConfigured(): boolean {
+  return Boolean(
+    process.env.NOTION_INVENTORY_DATABASE_ID?.trim() &&
+    process.env.NOTION_INVENTORY_DATA_SOURCE_ID?.trim(),
+  );
+}
+
+export function readInventoryNotionConfig() {
+  const databaseId = process.env.NOTION_INVENTORY_DATABASE_ID?.trim();
+  const dataSourceId = process.env.NOTION_INVENTORY_DATA_SOURCE_ID?.trim();
+  if (!databaseId || !dataSourceId) return null;
+  const token = process.env.NOTION_TOKEN?.trim();
+  if (!token) throw new NotionConfigError("库存同步需要配置 NOTION_TOKEN。");
+  return {
+    token,
+    databaseId: normalizeNotionId(databaseId),
+    dataSourceId: normalizeNotionId(dataSourceId),
+  };
+}

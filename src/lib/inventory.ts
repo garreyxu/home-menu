@@ -11,8 +11,34 @@ export const INVENTORY_STATUS_LABELS: Record<InventoryStatus, string> = {
   out: "没了",
 };
 
+export const INVENTORY_EAT_TYPES = ["ready", "leftover", "cook"] as const;
+export type InventoryEatType = (typeof INVENTORY_EAT_TYPES)[number];
+export const INVENTORY_EAT_TYPE_LABELS: Record<InventoryEatType, string> = {
+  ready: "即食/速食",
+  leftover: "剩饭剩菜",
+  cook: "需烹饪",
+};
+
+export function inventoryCategory(category: string | null | undefined) {
+  return INGREDIENT_GROUPS.find((group) => group === category) ?? null;
+}
+
+export function isReadyToEat(item: {
+  status: InventoryStatus;
+  eatType?: InventoryEatType;
+}) {
+  return (
+    item.status !== "out" &&
+    (item.eatType === "ready" || item.eatType === "leftover")
+  );
+}
+
 export function groupInventory<
-  T extends { canonicalName: string; status: InventoryStatus },
+  T extends {
+    canonicalName: string;
+    status: InventoryStatus;
+    category?: string | null;
+  },
 >(items: readonly T[]) {
   const groups = INGREDIENT_GROUPS.map((group) => ({
     group,
@@ -24,7 +50,10 @@ export function groupInventory<
       out.push(item);
     } else {
       groups[
-        INGREDIENT_GROUPS.indexOf(ingredientGroup(item.canonicalName))
+        INGREDIENT_GROUPS.indexOf(
+          inventoryCategory(item.category) ??
+            ingredientGroup(item.canonicalName),
+        )
       ].items.push(item);
     }
   }

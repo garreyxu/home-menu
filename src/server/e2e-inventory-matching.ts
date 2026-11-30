@@ -36,15 +36,20 @@ export async function writeMatchingFixtures(
   await saveFixtures(fixtures, seed);
 }
 
+export function weeklyFixtureKey(week: string) {
+  return week.replaceAll("-", "");
+}
+
 export async function writeWeeklyRecommendationFixtures(
   runId: string,
+  week: string,
   suffix: string,
   name: string,
   seed: boolean,
 ) {
   const base = BigInt(`0x1${suffix}`).toString();
   const fixtures = Array.from({ length: 9 }, (_, index) => ({
-    notionPageId: `e2e:${runId}:${base}${index}`,
+    notionPageId: `e2e:${runId}:${weeklyFixtureKey(week)}${base}${index}`,
     name: `推荐${index + 1} ${name}`,
     ingredients: `${name}，鸡蛋 [e2e:${runId}:${suffix}]`,
   }));
@@ -61,6 +66,7 @@ async function saveFixtures(
       if (seed)
         saved.set(notionPageId, {
           id: notionPageId,
+          notionPageId,
           name,
           ingredients,
           categoryName: "素菜",

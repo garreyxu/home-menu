@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ChangeEvent,
   type FormEvent,
 } from "react";
 import { confirmInventoryIntake } from "@/app/inventory-actions";
@@ -13,11 +12,9 @@ import { StampButton } from "@/components/stamp-button";
 import { MAX_INVENTORY_NAME, MAX_INVENTORY_NOTE } from "@/lib/inventory";
 import {
   MAX_REVIEW_ROWS,
-  MAX_SCAN_BYTES,
   voiceIntakeRows,
   type IntakeNames,
   type IntakeRow,
-  type ScanMode,
 } from "@/lib/inventory-intake";
 import { fieldClass, labelClass } from "./inventory-forms";
 
@@ -46,25 +43,16 @@ function speechConstructor() {
 
 const subscribeSpeechSupport = () => () => {};
 
-export function InventoryIntake({
-  scanConfigured,
-  aliases,
-  canonicalNames,
-}: IntakeNames & {
-  scanConfigured: boolean;
-}) {
+export function InventoryIntake({ aliases, canonicalNames }: IntakeNames) {
   const voiceSupported = useSyncExternalStore(
     subscribeSpeechSupport,
     () => Boolean(speechConstructor()),
     () => false,
   );
-  const input = useRef<HTMLInputElement>(null);
-  const mode = useRef<ScanMode>("receipt");
   const recognition = useRef<SpeechRecognition | null>(null);
   const nextId = useRef(0);
-  const [lastMode, setLastMode] = useState<ScanMode | null>(null);
   const [rows, setRows] = useState<ReviewRow[]>([]);
-  const [busy, setBusy] = useState<"scan" | "voice" | "save" | null>(null);
+  const [busy, setBusy] = useState<"voice" | "save" | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -87,53 +75,6 @@ export function InventoryIntake({
     setRows((previous) => [...previous, ...additions]);
     if (items.length > remaining)
       setError("校对列表最多 100 项，超出的食材未加入。");
-  }
-
-  function chooseImage(nextMode: ScanMode) {
-    mode.current = nextMode;
-    input.current?.click();
-  }
-
-  async function scan(event: ChangeEvent<HTMLInputElement>) {
-    const image = event.currentTarget.files?.[0];
-    event.currentTarget.value = "";
-    if (!image) return;
-    setError("");
-    setNotice("");
-    if (image.size > MAX_SCAN_BYTES) {
-      setError("图片不能超过 8 MB。");
-      return;
-    }
-    const scanMode = mode.current;
-    const body = new FormData();
-    body.set("mode", scanMode);
-    body.set("image", image);
-    setBusy("scan");
-    try {
-      const response = await fetch("/api/inventory/scan", {
-        method: "POST",
-        body,
-      });
-      if (response.status === 413) {
-        setError("图片太大，请缩小后重试。");
-        return;
-      }
-      if (response.status === 401) {
-        setError("登录已失效，请重新登录。");
-        return;
-      }
-      const result = await response.json();
-      if (!response.ok) {
-        setError(result.error);
-        return;
-      }
-      append(result.rows);
-      setLastMode(scanMode);
-    } catch {
-      setError("图片识别失败，请重试或手录。");
-    } finally {
-      setBusy(null);
-    }
   }
 
   function listen() {
@@ -167,7 +108,7 @@ export function InventoryIntake({
     } catch {
       recognition.current = null;
       setBusy(null);
-      setError("无法启动语音识别，请改用拍照或手录。");
+      setError("无法启动语音识别，请改用手录。");
     }
   }
 
@@ -209,44 +150,16 @@ export function InventoryIntake({
       aria-label="快速入库"
       className="frame-panel frame-panel-a min-w-0 max-w-5xl space-y-3 bg-paper p-4"
     >
-      <div className="flex flex-wrap gap-2">
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          hidden
-          onChange={scan}
-        />
-        <StampButton
-          type="button"
-          disabled={!scanConfigured || !!busy || full}
-          onClick={() => chooseImage("receipt")}
-        >
-          扫小票{!scanConfigured && " · 未配置"}
-        </StampButton>
-        <StampButton
-          type="button"
-          disabled={!scanConfigured || !!busy || full}
-          onClick={() => chooseImage("ingredients")}
-        >
-          拍食材{!scanConfigured && " · 未配置"}
-        </StampButton>
-        <StampButton
-          type="button"
-          disabled={!voiceSupported || !!busy || full}
-          onClick={listen}
-        >
-          语音输入
-        </StampButton>
-      </div>
-      <p className="text-sm text-sumi-soft">
-        本应用不保存图片；适用 Google Gemini 免费版条款，内容可能用于改进 Google
-        产品。可用语音或手录免上传图片。
-      </p>
+      <StampButton
+        type="button"
+        disabled={!voiceSupported || !!busy || full}
+        onClick={listen}
+      >
+        语音输入
+      </StampButton>
       {!voiceSupported && (
         <p className="text-sm text-sumi-soft">
-          浏览器不支持语音输入，请改用拍照或手录。
+          浏览器不支持语音输入，请改用手录。
         </p>
       )}
       {error && (
@@ -255,13 +168,11 @@ export function InventoryIntake({
         </p>
       )}
       <p role="status" className="empty:hidden text-sm text-sumi-soft">
-        {busy === "scan"
-          ? "正在识别图片…"
-          : busy === "voice"
-            ? "正在听，请说出食材名称…"
-            : busy === "save"
-              ? "正在入库…"
-              : notice}
+        {busy === "voice"
+          ? "正在听，请说出食材名称…"
+          : busy === "save"
+            ? "正在入库…"
+            : notice}
       </p>
       {rows.length > 0 && (
         <form
@@ -354,19 +265,7 @@ export function InventoryIntake({
                 </StampButton>
               </div>
             ))}
-            <div className="flex flex-wrap gap-2">
-              <StampButton type="submit">确认入库</StampButton>
-              {lastMode && (
-                <StampButton
-                  type="button"
-                  tone="outline"
-                  disabled={!scanConfigured || full}
-                  onClick={() => chooseImage(lastMode)}
-                >
-                  再扫一张
-                </StampButton>
-              )}
-            </div>
+            <StampButton type="submit">确认入库</StampButton>
           </fieldset>
         </form>
       )}

@@ -54,12 +54,16 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
   try {
     expect(
       (
-        await dataAction(dataRequest, "seed-weekly-recommendations", { names })
+        await dataAction(dataRequest, "seed-weekly-recommendations", {
+          week,
+          names,
+        })
       ).status(),
     ).toBe(200);
     await page.setViewportSize({ width: 1440, height: 900 });
     await login(page, credentials!.username, credentials!.password);
     await page.goto(`/inventory?week=${week}`);
+    await page.getByText("手动补充（兜底）", { exact: true }).click();
     const form = page.getByRole("form", { name: "添加食材" });
     await form.getByLabel("食材名称").fill(stock);
     await form.getByLabel("库存状态").selectOption("low");
@@ -169,6 +173,7 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
         expect(
           (
             await dataAction(dataRequest, "cleanup-weekly-recommendations", {
+              week,
               names,
             })
           ).status(),

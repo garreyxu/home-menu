@@ -4,6 +4,8 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { ingredientAliases, inventoryItems } from "@/server/db/schema";
+import { inventoryCategory } from "@/lib/inventory";
+import { normalizeNotionId } from "@/server/notion/ids";
 import { MenuInputError } from "@/server/week";
 
 import {
@@ -13,7 +15,14 @@ import {
 
 export type InventoryItem = Pick<
   typeof inventoryItems.$inferSelect,
-  "id" | "canonicalName" | "status" | "boughtAt" | "note"
+  | "id"
+  | "canonicalName"
+  | "status"
+  | "boughtAt"
+  | "note"
+  | "eatType"
+  | "notionPageId"
+  | "category"
 >;
 
 // Local dev and CI can exercise inventory without Neon. Share the map across
@@ -33,9 +42,14 @@ export function hasLocalInventory() {
 
 export async function listInventory() {
   if (hasLocalInventory()) {
-    return [...localInventory().values()].sort((a, b) =>
-      a.canonicalName.localeCompare(b.canonicalName),
-    );
+    return [...localInventory().values()]
+      .map((item) => ({
+        ...item,
+        eatType: item.eatType ?? ("cook" as const),
+        notionPageId: item.notionPageId ?? null,
+        category: item.category ?? null,
+      }))
+      .sort((a, b) => a.canonicalName.localeCompare(b.canonicalName));
   }
   return getDb()
     .select({
@@ -44,16 +58,37 @@ export async function listInventory() {
       status: inventoryItems.status,
       boughtAt: inventoryItems.boughtAt,
       note: inventoryItems.note,
+      eatType: inventoryItems.eatType,
+      notionPageId: inventoryItems.notionPageId,
+      category: inventoryItems.category,
     })
     .from(inventoryItems)
     .orderBy(inventoryItems.canonicalName);
 }
 
-export async function insertInventoryItem(item: Omit<InventoryItem, "id">) {
+type InventoryInput = Omit<
+  InventoryItem,
+  "id" | "eatType" | "notionPageId" | "category"
+> &
+  Partial<Pick<InventoryItem, "eatType" | "notionPageId" | "category">>;
+
+export async function insertInventoryItem(input: InventoryInput) {
+  const item = {
+    ...input,
+    eatType: input.eatType ?? ("cook" as const),
+    notionPageId: input.notionPageId
+      ? normalizeNotionId(input.notionPageId)
+      : null,
+    category: inventoryCategory(input.category),
+  };
   if (hasLocalInventory()) {
     const items = localInventory();
     for (const existing of items.values()) {
-      if (existing.canonicalName === item.canonicalName) return false;
+      if (
+        existing.canonicalName === item.canonicalName ||
+        (item.notionPageId && item.notionPageId === existing.notionPageId)
+      )
+        return false;
     }
     const id = randomUUID();
     items.set(id, { ...item, id });
@@ -62,14 +97,16 @@ export async function insertInventoryItem(item: Omit<InventoryItem, "id">) {
   const [created] = await getDb()
     .insert(inventoryItems)
     .values(item)
-    .onConflictDoNothing({ target: inventoryItems.canonicalName })
+    .onConflictDoNothing()
     .returning({ id: inventoryItems.id });
   return !!created;
 }
 
 export async function updateInventoryItem(
   id: string,
-  changes: Partial<Pick<InventoryItem, "status" | "boughtAt" | "note">>,
+  changes: Partial<
+    Pick<InventoryItem, "status" | "boughtAt" | "note" | "eatType">
+  >,
 ) {
   if (hasLocalInventory()) {
     const items = localInventory();
@@ -185,9 +222,15 @@ export async function deleteIngredientAliases(
 }
 
 export async function upsertConfirmedInventory(
-  rows: (Omit<InventoryItem, "id"> & { rawText: string })[],
+  rows: (Pick<
+    InventoryItem,
+    "canonicalName" | "status" | "boughtAt" | "note"
+  > & { rawText: string })[],
 ) {
-  const items = new Map<string, Omit<InventoryItem, "id">>();
+  const items = new Map<
+    string,
+    Pick<InventoryItem, "canonicalName" | "status" | "boughtAt" | "note">
+  >();
   const aliases = new Map<string, IngredientAlias>();
   for (const { rawText, ...item } of rows) {
     items.set(item.canonicalName, item);
@@ -208,7 +251,14 @@ export async function upsertConfirmedInventory(
     );
     for (const item of items.values()) {
       const id = ids.get(item.canonicalName) ?? randomUUID();
-      inventory.set(id, { ...item, id });
+      const previous = inventory.get(id);
+      inventory.set(id, {
+        ...item,
+        id,
+        eatType: previous?.eatType ?? "cook",
+        notionPageId: previous?.notionPageId ?? null,
+        category: previous?.category ?? null,
+      });
     }
     for (const alias of aliases.values()) saveLocalAlias(alias);
     return;
