@@ -105,3 +105,23 @@ export function groupInventory<
   for (const group of groups) group.items.sort(compareInventoryNames);
   return { groups: groups.filter(({ items }) => items.length > 0), out };
 }
+
+export function groupInventoryForDisplay<
+  T extends {
+    id: string;
+    canonicalName: string;
+    status: InventoryStatus;
+    eatType?: InventoryEatType | null;
+    category?: string | null;
+    notionPageId?: string | null;
+  },
+>(items: readonly T[]) {
+  const ready = groupReadyInventory(items);
+  const readyIds = new Set(
+    ready.groups.flatMap(({ items }) => items.map(({ id }) => id)),
+  );
+  return {
+    ready,
+    ...groupInventory(items.filter(({ id }) => !readyIds.has(id))),
+  };
+}
