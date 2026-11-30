@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { shouldUseFirst } from "@/lib/inventory-freshness";
 import { classifyInventoryName } from "@/lib/inventory-categories";
-import { groupInventory, isLeftoverName } from "@/lib/inventory";
+import {
+  groupInventory,
+  groupReadyInventory,
+  isLeftoverName,
+} from "@/lib/inventory";
 import { parseInventoryItem } from "@/lib/inventory-input";
 
 const today = "2026-03-10";
@@ -49,6 +53,14 @@ describe("inventory name classification", () => {
     ["牛肋排", "肉蛋"],
     ["鸡胸肉", "肉蛋"],
     ["青菜", "蔬菜"],
+    ["eggplant", "蔬菜"],
+    ["茄子", "蔬菜"],
+    ["米酒", "调料"],
+    ["料酒", "调料"],
+    ["糖果", "水果/零食"],
+    ["bell pepper", "蔬菜"],
+    ["青椒", "蔬菜"],
+    ["彩椒", "蔬菜"],
     ["肉包", "速食/熟食"],
     ["手抓饼", "速食/熟食"],
     ["in-n-out leftover", "速食/熟食"],
@@ -81,6 +93,81 @@ describe("inventory name classification", () => {
     ["", false],
   ])("detects leftover names in %j as %s", (name, leftover) => {
     expect(isLeftoverName(name)).toBe(leftover);
+  });
+});
+
+describe("ready-to-eat inventory grouping", () => {
+  const ready = {
+    canonicalName: "肉包",
+    status: "in_stock",
+    eatType: "ready",
+  } as const;
+  const leftover = {
+    canonicalName: "剩饭",
+    status: "low",
+    eatType: "leftover",
+  } as const;
+
+  it.each([
+    {
+      name: "ready only",
+      items: [ready],
+      labels: ["即食/速食"],
+      emptyMessage: null,
+    },
+    {
+      name: "leftover only",
+      items: [leftover],
+      labels: ["剩饭剩菜"],
+      emptyMessage: null,
+    },
+    {
+      name: "neither",
+      items: [],
+      labels: [],
+      emptyMessage: "冰箱里暂时没有即食或剩菜。",
+    },
+    {
+      name: "both",
+      items: [leftover, ready],
+      labels: ["即食/速食", "剩饭剩菜"],
+      emptyMessage: null,
+    },
+  ])("renders $name", ({ items, labels, emptyMessage }) => {
+    const result = groupReadyInventory(items);
+    expect(result.groups.map(({ label }) => label)).toEqual(labels);
+    expect(result.emptyMessage).toBe(emptyMessage);
+  });
+
+  it("uses the saved category for missing eat types and Notion cook defaults", () => {
+    const untyped = {
+      canonicalName: "包子",
+      status: "low",
+      category: "速食/熟食",
+    } as const;
+    const synced = {
+      ...untyped,
+      canonicalName: "肉包",
+      eatType: "cook",
+      notionPageId: "notion-page",
+    } as const;
+    const overrides = { ...synced, eatType: "leftover" } as const;
+    expect(
+      groupReadyInventory([
+        synced,
+        untyped,
+        overrides,
+        { ...synced, status: "out" },
+        { ...synced, notionPageId: null },
+        { ...untyped, category: null },
+      ]),
+    ).toEqual({
+      groups: [
+        { type: "ready", label: "即食/速食", items: [untyped, synced] },
+        { type: "leftover", label: "剩饭剩菜", items: [overrides] },
+      ],
+      emptyMessage: null,
+    });
   });
 });
 
