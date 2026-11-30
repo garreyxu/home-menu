@@ -18,11 +18,17 @@ on:
         description: 40-character commit SHA to check out and report status on.
         required: true
         type: string
+      full_suite:
+        description: Run the full Playwright suite and capture preview screenshots.
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   statuses: write
-  # upload-artifact and actions/cache save need this. No other scopes.
+  pull-requests: read
+  # upload-artifact and actions/cache save need this.
   actions: write
 
 # Not a required check. Empty preview secrets must not affect the `checks` job.
@@ -65,7 +71,46 @@ jobs:
             --raw-field target_url="${TARGET_URL}" \
             --raw-field description="${STATUS_DESCRIPTION}"
 
+      - name: Check whether the preview commit is docs-only
+        id: docs-only
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STATUS_SHA: ${{ github.event.client_payload.git.sha || inputs.sha }}
+        run: |
+          set -euo pipefail
+          # Use an open PR whose head matches the deployment being tested.
+          if ! pr="$(gh api --paginate --slurp \
+            "/repos/${GITHUB_REPOSITORY}/commits/${STATUS_SHA}/pulls" |
+            jq -r --arg sha "${STATUS_SHA,,}" '
+              flatten | map(select(.state == "open" and (.head.sha | ascii_downcase) == $sha))
+              | first | .number // empty
+            ')"; then
+            echo "Could not look up the pull request. Continuing with preview tests."
+            exit 0
+          fi
+          if [[ -z "${pr}" ]]; then
+            exit 0
+          fi
+          if ! docs_only="$(gh api --paginate --slurp \
+            "/repos/${GITHUB_REPOSITORY}/pulls/${pr}/files?per_page=100" |
+            jq '
+              def documentation: startswith("docs/") or (ascii_downcase | endswith(".md"));
+              # GitHub caps this endpoint at 3,000 files.
+              flatten as $files
+              | ($files | length > 0 and length < 3000)
+                and all($files[]; (.filename | documentation)
+                  and (.previous_filename // .filename | documentation))
+            ')"; then
+            echo "Could not list pull request files. Continuing with preview tests."
+            exit 0
+          fi
+          if [[ "${docs_only}" == "true" ]]; then
+            echo "Skipped preview E2E for docs-only change"
+            echo "skip=true" >> "${GITHUB_OUTPUT}"
+          fi
+
       - name: Resolve preview base URL
+        if: ${{ steps.docs-only.outputs.skip != 'true' }}
         env:
           RAW_URL: ${{ (github.event_name == 'workflow_dispatch' && inputs.url) || github.event.client_payload.url }}
         run: |
@@ -97,38 +142,47 @@ jobs:
           echo "Preview base URL: ${base}"
 
       - name: Checkout deployment commit
+        if: ${{ steps.docs-only.outputs.skip != 'true' }}
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.client_payload.git.sha || inputs.sha }}
 
       - name: Install pnpm
+        if: ${{ steps.docs-only.outputs.skip != 'true' }}
         uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
+        if: ${{ steps.docs-only.outputs.skip != 'true' }}
         uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
 
       - name: Install dependencies
+        if: ${{ steps.docs-only.outputs.skip != 'true' }}
         run: pnpm install --frozen-lockfile
 
       - name: Resolve Playwright version
+        if: ${{ steps.docs-only.outputs.skip != 'true' }}
         id: playwright-version
         run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browsers
+        if: ${{ steps.docs-only.outputs.skip != 'true' }}
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.version }}
 
       - name: Install Playwright Chromium
+        if: ${{ steps.docs-only.outputs.skip != 'true' }}
         run: pnpm exec playwright install --with-deps chromium
 
       # Traces and the HTML report stay off: this repo is public and they can leak the bypass header.
       - name: End-to-end tests against the preview
+        if: ${{ steps.docs-only.outputs.skip != 'true' }}
         env:
+          FULL_SUITE: ${{ github.event_name == 'workflow_dispatch' && inputs.full_suite == true }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
@@ -143,13 +197,17 @@ jobs:
           if [ -z "${E2E_USERNAME}" ] || [ -z "${E2E_PASSWORD}" ]; then
             echo "E2E_USERNAME or E2E_PASSWORD is unset; login tests will skip."
           fi
-          pnpm exec playwright test --trace off
+          if [[ "${FULL_SUITE}" == "true" ]]; then
+            pnpm exec playwright test --trace off
+          else
+            pnpm exec playwright test tests/e2e/auth.spec.ts --no-deps --retries=1 --trace off
+          fi
 
       # Page images only. Do not upload traces; those can contain the bypass header.
       # A failed e2e step skips later steps unless this runs anyway. The job
       # stays red: this step does not use continue-on-error.
       - name: Screenshot the signed-in dish wall
-        if: ${{ always() && !cancelled() }}
+        if: ${{ always() && !cancelled() && steps.docs-only.outputs.skip != 'true' && github.event_name == 'workflow_dispatch' && inputs.full_suite == true }}
         env:
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
@@ -165,7 +223,7 @@ jobs:
           pnpm exec playwright test tests/e2e/preview-screenshots.spec.ts --trace off
 
       - name: Upload preview screenshots
-        if: ${{ always() && !cancelled() }}
+        if: ${{ always() && !cancelled() && steps.docs-only.outputs.skip != 'true' && github.event_name == 'workflow_dispatch' && inputs.full_suite == true }}
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -180,7 +238,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STATUS_SHA: ${{ github.event.client_payload.git.sha || inputs.sha }}
           STATUS_STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
-          STATUS_DESCRIPTION: ${{ job.status == 'success' && 'Preview end-to-end tests passed' || 'Preview end-to-end tests failed' }}
+          STATUS_DESCRIPTION: ${{ job.status == 'success' && (steps.docs-only.outputs.skip == 'true' && 'Skipped preview E2E for docs-only change' || 'Preview end-to-end tests passed') || 'Preview end-to-end tests failed' }}
           TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail

@@ -4,12 +4,6 @@
 
 ## [Unreleased]
 
-### Added
-
-- 冰箱库存从 Notion 单向同步，库存页可看「马上能吃」。网站下线扫小票和拍食材入口，日常录入请用 Grok Bot 库存助手写入 Notion 后再同步。
-
-- 库存页可用语音或拍照把食材加入校对列表，确认后才写入冰箱库存，并记住改过的品名对照。
-
 ### Fixed
 
 - 切换菜品墙分类后，从周菜单打开其他分类的菜，做法仍显示自己的水彩头图。
@@ -23,6 +17,8 @@
 - 周菜单里已经排上的菜，切换菜品墙分类后仍显示自己的水彩缩略图；没有插画的菜继续用菜名首字。
 
 ### Internal / Tests
+
+- Preview E2E now runs an authentication smoke check by default and skips docs-only PRs. The full preview suite and screenshots are available via manual dispatch.
 
 - 本地开发和 CI 未配置数据库时，冰箱库存可使用进程内存储。
 
@@ -80,6 +76,10 @@
 - 手机分类栏隐藏横向滚动条，右侧 24px 渐隐到宣纸底
 
 ### Added
+
+- 冰箱库存从 Notion 单向同步，库存页可看「马上能吃」。网站下线扫小票和拍食材入口，日常录入请用 Grok Bot 库存助手写入 Notion 后再同步。
+
+- 库存页可用语音或拍照把食材加入校对列表，确认后才写入冰箱库存，并记住改过的品名对照。
 
 - 可按冰箱库存推荐当周菜单，支持「换一道」「换一批」，以及把推荐菜加入空着的午餐或晚餐。
 

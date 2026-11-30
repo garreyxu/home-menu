@@ -1,3 +1,7 @@
+# Preview end-to-end tests
+
+Preview E2E runs the authentication smoke test by default and skips docs-only PRs to reduce Vercel CDN requests. The full Playwright suite runs against a local server in `.github/workflows/ci.yml`. Use the manual `full_suite` input to run the full suite and capture screenshots against a preview.
+
 # Fridge inventory recommendations
 
 - Matching reads the active catalog’s synced 「需要食材」 field. It uses the same comma separators as the shopping list. Optional entries never contribute to missing counts. Stocked optional entries and stocked alternatives can contribute to 「该先用」.
@@ -31,11 +35,19 @@
 - 原始品名保存前去掉首尾空白，把连续 JavaScript `\s` 空白折叠成一个 ASCII 空格，保留大小写。查找忽略大小写，用户确认的别名优先于模型别名。
 - 单次识别最多返回 30 行，校对列表最多保留 100 行。再扫一张沿用最近一次成功识别的模式。服务端接受最多 8 MiB 的图片，部署平台还可能限制整个请求的大小。
 
-## 2026-11-29：Notion 冰箱库存同步
+## 冰箱库存数据源与录入方式变更（2026-11-29）
 
+- 数据源统一（Notion → Neon 单向同步）：以新建的 Notion「🧊 冰箱库存」数据库（ID：`427758b3-080f-81fd-ae78-dd9e6c1c869c`，Data source：`427758b3-080f-81b2-8654-000b2ed5bd27`）作为唯一数据源。Home Menu 后端沿用菜谱库的同步模式，通过定时任务和手动同步按钮单向同步到现有 Neon `inventory_items` 表，并新增 `eat_type`（对应 Notion「食用方式」：`即食/速食`、`剩饭剩菜`、`需烹饪`）字段，保证 PR #52–#54 已上线的菜谱匹配、买菜单联动和周菜单推荐继续零返工复用。
+- 录入主路径变更（替代 PR-5 网站端 Gemini 扫小票方案）：超市小票、冰箱实物拍照及语音录入不再走网站端 Gemini API，改为由 Grok Bot「库存助手」识别图片/语音后直接写入 Notion 库存库（用户随时可在 Notion 手动核对修改）。网站端下线/隐藏 Gemini 扫小票入口，无需配置 Vercel 的 `GEMINI_API_KEY`；`/inventory` 降级为可选查看/兜底页，并在「现在能做啥」中新增「马上能吃（即食/速食 & 剩饭剩菜）」独立区块，与「需要烹饪的推荐菜」分开展示。
 - Grok Bot 库存助手写入 Notion，Neon 提供运行时库存。部署配置通过 `NOTION_INVENTORY_DATABASE_ID`、`NOTION_INVENTORY_DATA_SOURCE_ID` 和现有的 `NOTION_TOKEN` 提供。缺少任一库存 ID 时跳过同步。
 - 按规范化的页面 ID 更新，再按同名合并未绑定的手录项。同名冲突会跳过并提示。改名时如果目标名称在本轮开始时已被占用，下一轮会重试。新增同名页时按页面 ID 选定一项。
 - 单个数据库事务完成合并和标记。消失的已绑定项标为「没了」，手录项保留。空结果或缺失数超过 3 项与已绑定在库总数 20% 中较大的值时，暂停标记并提示。
 - 分类只有匹配现有七类的值才作为分组提示，其余按食材名归组。旧数据的食用方式默认为「需烹饪」。
 - 每日同步随菜谱任务运行。库存页使用独立接口，只读取 Notion 页面属性，页面会话内显示手动同步结果。
 - 移除 Gemini 拍照、小票入口和接口。语音校对与添加表单放在默认收起的「手动补充（兜底）」中。
+
+## Kindle 墨水屏专用极简冰箱库存展示页（第二阶段探索）
+
+- 背景：Garrey 有一台闲置的 Kindle 想挂在冰箱上，常驻显示当前库存和即刻推荐。
+- 约束与方案（2026-11-29 拍板，替代早先定时静态页构想）：不做定时静态页，改为服务端实时渲染极简 HTML（浅色背景、纯文字大字号、零重型 JS）。每次打开或点击「马上能吃 / 做饭推荐 / 全部库存 / 刷新」时由后端直接实时查 Neon 渲染并返回，既支持点击交互看当下最新库存，又避免 Kindle 浏览器跑重 JS 卡顿。
+- 排期与范围：由「Kindle 技术」单独负责，与冰箱库存主项目分开排期，优先级放在主项目之后；属于第二阶段探索，不纳入第一版验收。

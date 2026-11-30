@@ -41,6 +41,15 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
   const cards = set.getByRole("listitem");
   const headings = cards.getByRole("heading");
   const board = page.getByRole("region", { name: "一周菜单" });
+  const row = page
+    .locator("[data-inventory-item]")
+    .filter({ has: page.getByRole("heading", { name: stock, exact: true }) });
+  const spinachCard = cards
+    .filter({
+      has: page.getByText(`先用：${stock}`, { exact: true }),
+    })
+    .first();
+  const swapBatch = set.getByRole("button", { name: "换一批" });
 
   try {
     expect(
@@ -60,9 +69,7 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
     await form.getByLabel("库存状态").selectOption("low");
     await form.getByLabel("购买日期").fill("2020-01-01");
     await form.getByRole("button", { name: "＋添加" }).click();
-    await expect(
-      set.getByText(`先用：${stock}`, { exact: true }).first(),
-    ).toBeVisible();
+    await expect(row.getByText("该先用", { exact: true })).toBeVisible();
 
     await page.goto(`/?week=${week}`);
     await board.getByRole("link", { name: "周菜单推荐", exact: true }).click();
@@ -71,6 +78,22 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
     );
     await expect(cards).toHaveCount(4);
 
+    // Shared stock can rank other dishes ahead of the seeded recipes.
+    const candidateCount = await page
+      .getByRole("region", { name: "现在能做啥" })
+      .getByRole("listitem")
+      .count();
+    for (
+      let i = 0;
+      i < candidateCount && !(await spinachCard.isVisible());
+      i++
+    ) {
+      const before = await headings.allTextContents();
+      await swapBatch.click();
+      await expect(headings).not.toHaveText(before);
+    }
+    await expect(spinachCard).toBeVisible();
+
     for (const viewport of [
       { width: 390, height: 844 },
       { width: 1440, height: 900 },
@@ -78,10 +101,10 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
     ]) {
       await page.setViewportSize(viewport);
       await expect(
-        set.getByText("库存已有 1 样", { exact: true }).first(),
+        spinachCard.getByText("库存已有 1 样", { exact: true }),
       ).toBeVisible();
       await expect(
-        set.getByText("还差 1 样", { exact: true }).first(),
+        spinachCard.getByText("还差 1 样", { exact: true }),
       ).toBeVisible();
       await expect
         .poll(
@@ -102,7 +125,7 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
     const singleSwap = await headings.allTextContents();
     expect(singleSwap.slice(1)).toEqual(initial.slice(1));
 
-    await set.getByRole("button", { name: "换一批" }).click();
+    await swapBatch.click();
     await expect(headings.first()).not.toHaveText(singleSwap[0]);
     const rotated = await headings.allTextContents();
     expect(rotated.every((name, index) => name !== singleSwap[index])).toBe(
@@ -134,9 +157,6 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
     }
 
     await page.goto(`/inventory?week=${week}`);
-    const row = page
-      .locator("[data-inventory-item]")
-      .filter({ has: page.getByRole("heading", { name: stock, exact: true }) });
     await row.getByRole("button", { name: "删除" }).click();
     await expect(row).toHaveCount(0);
   } finally {
