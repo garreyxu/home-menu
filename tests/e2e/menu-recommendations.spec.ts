@@ -194,6 +194,8 @@ test("leaves recommendations empty when stock runs out and reports unavailable s
     await login(page, credentials!.username, credentials!.password);
     await page.goto(`/inventory?week=${week}`);
     await expect(region).toHaveText(short);
+    await expect(cooking).toHaveText(short);
+    await expect(cooking.getByRole("heading")).toHaveCount(0);
     await page.getByText("手动补充（兜底）", { exact: true }).click();
     const form = page.getByRole("form", { name: "添加食材" });
     await form.getByLabel("名称", { exact: true }).fill(stock);
@@ -219,7 +221,8 @@ test("leaves recommendations empty when stock runs out and reports unavailable s
       .click();
     await expect(cards).toHaveCount(0);
     await expect(cookingCards).toHaveCount(0);
-    await expect(cooking.getByText(short, { exact: true })).toBeVisible();
+    await expect(cooking).toHaveText(short);
+    await expect(cooking.getByRole("heading")).toHaveCount(0);
     await expect(region).toHaveText(short);
   } finally {
     expect(

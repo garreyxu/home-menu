@@ -12,7 +12,7 @@ import {
   vi,
 } from "vitest";
 import type { Database } from "@/server/db";
-import { groupInventory, isReadyToEat } from "@/lib/inventory";
+import { groupInventory } from "@/lib/inventory";
 import type { NotionListedPage } from "@/server/notion/client";
 import { readInventoryNotionConfig } from "@/server/notion/config";
 import {
@@ -159,23 +159,6 @@ describe("Notion inventory configuration and mapping", () => {
     ).toEqual([
       ["蔬菜", 1],
       ["肉蛋", 1],
-    ]);
-  });
-
-  it("shows only stocked ready and leftover items in the ready-to-eat section", () => {
-    expect(
-      (
-        [
-          { status: "out", eatType: "ready" },
-          { status: "in_stock", eatType: "cook" },
-          { status: "low" },
-          { status: "low", eatType: "leftover" },
-          { status: "in_stock", eatType: "ready" },
-        ] satisfies Parameters<typeof isReadyToEat>[0][]
-      ).filter(isReadyToEat),
-    ).toEqual([
-      { status: "low", eatType: "leftover" },
-      { status: "in_stock", eatType: "ready" },
     ]);
   });
 });

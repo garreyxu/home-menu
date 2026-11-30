@@ -20,12 +20,7 @@ import {
 } from "@/lib/menu-recommendations";
 import { WeeklyRecommendations } from "./weekly-recommendations";
 import { InventoryRecommendations } from "./inventory-recommendations";
-import {
-  compareInventoryNames,
-  groupInventory,
-  INVENTORY_EAT_TYPE_LABELS,
-  isReadyToEat,
-} from "@/lib/inventory";
+import { groupInventory, groupReadyInventory } from "@/lib/inventory";
 import { siteName } from "@/lib/site";
 import { listInventory } from "@/server/inventory";
 import { pacificDateIso } from "@/server/week";
@@ -62,7 +57,7 @@ export default async function InventoryPage({
     items,
     today,
   );
-  const ready = items.filter(isReadyToEat).sort(compareInventoryNames);
+  const ready = groupReadyInventory(items);
   const { groups, out } = groupInventory(items);
 
   return (
@@ -96,27 +91,23 @@ export default async function InventoryPage({
           >
             马上能吃
           </h3>
-          {ready.length ? (
-            (["leftover", "ready"] as const).map((type) => {
-              const entries = ready.filter((item) => item.eatType === type);
-              return entries.length ? (
-                <section
-                  key={type}
-                  aria-labelledby={`inventory-ready-${type}`}
-                  className="space-y-1"
-                >
-                  <h4
-                    id={`inventory-ready-${type}`}
-                    className="text-xs font-bold text-sumi-soft"
-                  >
-                    {INVENTORY_EAT_TYPE_LABELS[type]}
-                  </h4>
-                  <InventoryChips items={entries} today={today} showUseFirst />
-                </section>
-              ) : null;
-            })
-          ) : (
-            <p className="text-sm text-sumi-soft">冰箱里暂时没有即食或剩菜。</p>
+          {ready.groups.map(({ type, label, items }) => (
+            <section
+              key={type}
+              aria-labelledby={`inventory-ready-${type}`}
+              className="space-y-1"
+            >
+              <h4
+                id={`inventory-ready-${type}`}
+                className="text-xs font-bold text-sumi-soft"
+              >
+                {label}
+              </h4>
+              <InventoryChips items={items} today={today} showUseFirst />
+            </section>
+          ))}
+          {ready.emptyMessage && (
+            <p className="text-sm text-sumi-soft">{ready.emptyMessage}</p>
           )}
         </section>
 
@@ -157,19 +148,19 @@ export default async function InventoryPage({
         />
         <section
           id="inventory-recommendations"
-          aria-labelledby="inventory-recommendations-heading"
+          aria-label="需要烹饪的推荐菜"
           className="space-y-2"
         >
-          <h3
-            id="inventory-recommendations-heading"
-            className="section-title font-brush text-sumi"
-          >
-            需要烹饪的推荐菜
-          </h3>
           {matches.length > 0 && (
-            <InventoryRecommendations matches={matches} week={week} />
+            <>
+              <h3 className="section-title font-brush text-sumi">
+                需要烹饪的推荐菜
+              </h3>
+              <InventoryRecommendations matches={matches} week={week} />
+            </>
           )}
-          {matches.length < recommendationSize(week) && (
+          {(matches.length === 0 ||
+            matches.length < recommendationSize(week)) && (
             <p className="text-sm text-sumi-soft">{shortOnStock}</p>
           )}
         </section>

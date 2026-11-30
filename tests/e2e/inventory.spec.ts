@@ -275,6 +275,75 @@ test.describe("fridge inventory", () => {
     }
   });
 
+  test("shows ready-to-eat stock without an empty message across viewport sizes", async ({
+    page,
+    dataRequest,
+  }) => {
+    const name = `肉包 (e2e:${process.env.E2E_RUN_ID}:${randomBytes(8).toString("hex")})`;
+    try {
+      await login(page, credentials!.username, credentials!.password);
+      await page.goto("/inventory");
+      const fallback = page.getByText("手动补充（兜底）", { exact: true });
+      await fallback.click();
+      const add = page.getByRole("form", { name: "添加食材" });
+      const nameField = add.getByLabel("名称", { exact: true });
+      await nameField.fill(name);
+      await submit(page, () =>
+        add.getByRole("button", { name: "＋添加" }).click(),
+      );
+      await expect(nameField).toHaveValue("");
+      const chip = inventoryChip(page, name);
+      await expect(chip).toBeVisible();
+      await chip.click();
+      const details = inventoryDetails(page, name);
+      await details.getByText("编辑", { exact: true }).click();
+      await details.getByLabel("食用方式").selectOption("ready");
+      await submit(page, () =>
+        details.getByRole("button", { name: "保存" }).click(),
+      );
+      await details.getByRole("button", { name: "关闭" }).click();
+      await fallback.click();
+
+      const ready = page.getByRole("region", { name: "马上能吃" });
+      const instant = ready.getByRole("region", {
+        name: "即食/速食",
+        exact: true,
+      });
+      for (const viewport of [
+        { width: 390, height: 844 },
+        { width: 1440, height: 900 },
+        { width: 3440, height: 1440 },
+      ]) {
+        await page.setViewportSize(viewport);
+        await expect(
+          instant.getByRole("heading", { name: "即食/速食", exact: true }),
+        ).toBeVisible();
+        await expect(instant.getByText(name, { exact: true })).toBeVisible();
+        await expect(
+          ready.getByText("冰箱里暂时没有即食或剩菜。", { exact: true }),
+        ).toHaveCount(0);
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => document.documentElement.scrollWidth - innerWidth,
+            ),
+          )
+          .toBeLessThanOrEqual(0);
+      }
+      await expect(
+        page
+          .locator("#inventory-stock")
+          .getByRole("region", { name: "速食/熟食" })
+          .getByText(name, { exact: true }),
+      ).toBeVisible();
+    } finally {
+      const cleanup = await dataAction(dataRequest, "cleanup-inventory", {
+        names: [name],
+      });
+      expect(cleanup.status(), "inventory cleanup status").toBe(200);
+    }
+  });
+
   test("shows compact stock and opens chip details at phone and desktop widths", async ({
     page,
     dataRequest,

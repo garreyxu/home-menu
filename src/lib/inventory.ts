@@ -30,16 +30,6 @@ export function isLeftoverName(name: string): boolean {
   return /剩|leftover/i.test(name);
 }
 
-export function isReadyToEat(item: {
-  status: InventoryStatus;
-  eatType?: InventoryEatType;
-}) {
-  return (
-    item.status !== "out" &&
-    (item.eatType === "ready" || item.eatType === "leftover")
-  );
-}
-
 const nameOrder = new Intl.Collator("zh-Hans-u-co-pinyin");
 
 export function compareInventoryNames(
@@ -47,6 +37,44 @@ export function compareInventoryNames(
   b: { canonicalName: string },
 ) {
   return nameOrder.compare(a.canonicalName, b.canonicalName);
+}
+
+export const READY_INVENTORY_EMPTY_MESSAGE = "冰箱里暂时没有即食或剩菜。";
+
+export function groupReadyInventory<
+  T extends {
+    canonicalName: string;
+    status: InventoryStatus;
+    eatType?: InventoryEatType | null;
+    category?: string | null;
+    notionPageId?: string | null;
+  },
+>(items: readonly T[]) {
+  const grouped = { ready: [] as T[], leftover: [] as T[] };
+  for (const item of items) {
+    if (item.status === "out") continue;
+    const { eatType } = item;
+    if (eatType === "ready" || eatType === "leftover") {
+      grouped[eatType].push(item);
+    } else if (
+      item.category === "速食/熟食" &&
+      (eatType == null || (eatType === "cook" && item.notionPageId))
+    ) {
+      // Notion sync stores a blank eat type as "cook".
+      grouped.ready.push(item);
+    }
+  }
+  const groups = (["ready", "leftover"] as const)
+    .filter((type) => grouped[type].length > 0)
+    .map((type) => ({
+      type,
+      label: INVENTORY_EAT_TYPE_LABELS[type],
+      items: grouped[type].sort(compareInventoryNames),
+    }));
+  return {
+    groups,
+    emptyMessage: groups.length === 0 ? READY_INVENTORY_EMPTY_MESSAGE : null,
+  };
 }
 
 export function groupInventory<
