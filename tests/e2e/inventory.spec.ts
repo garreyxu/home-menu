@@ -1,15 +1,10 @@
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { e2eCredentials, login } from "./credentials";
+import { inventoryChip, inventoryDetails } from "./inventory-helpers";
 import { dataAction, expect, test } from "./fixtures";
 
 const credentials = e2eCredentials();
-
-function row(page: Page, name: string) {
-  return page.locator("[data-inventory-item]").filter({
-    has: page.getByRole("heading", { name, exact: true }),
-  });
-}
 
 async function submit(page: Page, click: () => Promise<void>) {
   const [response] = await Promise.all([
@@ -70,6 +65,8 @@ test.describe("fridge inventory", () => {
         page.getByRole("status").filter({ hasText: "库存同步" }),
       ).toHaveText(/库存同步 .* PT，新增 1，更新 2，标记没了 0/);
       await fallback.click();
+      const item = inventoryDetails(page, spinach);
+      const chip = inventoryChip(page, spinach);
       for (const name of [spinach, pantry]) {
         await add.getByLabel("食材名称").fill(name);
         await add.getByLabel("库存状态").selectOption("in_stock");
@@ -80,80 +77,56 @@ test.describe("fridge inventory", () => {
         await submit(page, () =>
           add.getByRole("button", { name: "＋添加" }).click(),
         );
-        await expect(row(page, name)).toContainText("放在上层");
+        const added = inventoryDetails(page, name);
+        await inventoryChip(page, name).click();
+        await expect(added).toContainText("放在上层");
+        await added.getByRole("button", { name: "关闭" }).click();
       }
 
-      const leftover = ready.getByRole("listitem").filter({ hasText: spinach });
-      await expect(leftover.getByText("剩饭剩菜")).toBeVisible();
-      await expect(leftover.getByText("该先用")).toBeVisible();
-      await expect(ready.getByText(pantry, { exact: true })).toHaveCount(0);
+      const leftover = ready.getByRole("button", {
+        name: spinach,
+        exact: true,
+      });
       await expect(
-        page.getByRole("button", { name: /扫小票|拍食材/ }),
-      ).toHaveCount(0);
+        ready.getByRole("heading", { name: "剩饭剩菜" }),
+      ).toBeVisible();
+      await leftover.click();
+      await expect(item.getByText("该先用")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(ready.getByText(pantry, { exact: true })).toHaveCount(0);
 
       await add.getByLabel("食材名称").fill(`  ${spinach}  `);
       await submit(page, () =>
         add.getByRole("button", { name: "＋添加" }).click(),
       );
       await expect(add.getByRole("alert")).toHaveText("库存里已经有同名食材。");
-      await expect(row(page, spinach)).toHaveCount(1);
-
-      const item = row(page, spinach);
+      await expect(chip).toHaveCount(1);
+      await chip.click();
       await expect(item.getByText("该先用")).toBeVisible();
-      await expect(row(page, pantry).getByText("该先用")).toHaveCount(0);
-
-      for (const viewport of [
-        { width: 390, height: 844 },
-        { width: 1440, height: 900 },
-        { width: 3440, height: 1440 },
-      ]) {
-        await page.setViewportSize(viewport);
-        await expect(item).toBeVisible();
-        await expect(ready).toBeVisible();
-        await expect(cookable).toBeVisible();
-        await expect(sync).toBeVisible();
-        const overflow = await page.evaluate(
-          () =>
-            document.documentElement.scrollWidth -
-            document.documentElement.clientWidth,
-        );
-        expect(
-          overflow,
-          `horizontal overflow at ${viewport.width}`,
-        ).toBeLessThanOrEqual(1);
-      }
-
       await submit(page, () =>
         item.getByRole("button", { name: "快没了", exact: true }).click(),
       );
-      await expect(
-        item.getByRole("button", { name: "快没了", exact: true }),
-      ).toHaveAttribute("aria-pressed", "true");
-      await expect(leftover.getByText("快没了")).toBeVisible();
+      await expect(chip.locator("[data-low-stock]")).toBeVisible();
       await submit(page, () =>
         item.getByRole("button", { name: "没了", exact: true }).click(),
       );
+      await expect(chip).toHaveCount(0);
+      await expect(ready.getByText(spinach, { exact: true })).toHaveCount(0);
       const usedUp = page
         .locator("details")
-        .filter({ has: page.locator("summary", { hasText: "已用完" }) });
-      const usedUpSummary = usedUp.locator("summary", { hasText: "已用完" });
-      await expect(
-        usedUp.locator("[data-inventory-item]").filter({ hasText: spinach }),
-      ).toHaveCount(1);
-      await expect(item).toBeHidden();
-      await expect(leftover).toHaveCount(0);
-      await usedUpSummary.click();
-      await expect(item).toBeVisible();
+        .filter({
+          has: page.locator("summary", { hasText: "已用完" }),
+        })
+        .filter({ hasNot: page.locator("summary", { hasText: "手动补充" }) });
+      await usedUp.locator("summary").click();
+      await usedUp.getByRole("button", { name: spinach, exact: true }).click();
       await submit(page, () =>
         item.getByRole("button", { name: "有", exact: true }).click(),
       );
-      await expect(
-        item.getByRole("button", { name: "有", exact: true }),
-      ).toHaveAttribute("aria-pressed", "true");
-      await expect(
-        usedUp.locator("[data-inventory-item]").filter({ hasText: spinach }),
-      ).toHaveCount(0);
+      await expect(chip).toBeVisible();
+      await expect(usedUp.getByText(spinach, { exact: true })).toHaveCount(0);
 
+      await chip.click();
       await item.getByText("编辑", { exact: true }).click();
       await item.getByLabel("购买日期").fill("2020-01-02");
       await item.getByLabel("备注").fill("移到下层");
@@ -165,23 +138,91 @@ test.describe("fridge inventory", () => {
       await submit(page, () =>
         item.getByRole("button", { name: "删除" }).click(),
       );
-      await expect(item).toHaveCount(0);
-
-      const pantryItem = row(page, pantry);
-      await submit(page, () =>
-        pantryItem.getByRole("button", { name: "没了", exact: true }).click(),
-      );
-      await expect(
-        usedUp.locator("[data-inventory-item]").filter({ hasText: pantry }),
-      ).toHaveCount(1);
-      if (!(await pantryItem.isVisible())) await usedUpSummary.click();
-      await submit(page, () =>
-        pantryItem.getByRole("button", { name: "删除" }).click(),
-      );
-      await expect(pantryItem).toHaveCount(0);
+      await expect(chip).toHaveCount(0);
+      await expect(cookable).toBeVisible();
     } finally {
       const cleanup = await dataAction(dataRequest, "cleanup-inventory", {
         names: [spinach, pantry],
+      });
+      expect(cleanup.status(), "inventory cleanup status").toBe(200);
+    }
+  });
+
+  test("shows compact stock and opens chip details at phone and desktop widths", async ({
+    page,
+    dataRequest,
+  }) => {
+    const suffix = `(e2e:${process.env.E2E_RUN_ID}:${randomBytes(8).toString("hex")})`;
+    const low = `菠菜 ${suffix}`;
+    const out = `鸡精 ${suffix}`;
+    try {
+      await login(page, credentials!.username, credentials!.password);
+      await page.goto("/inventory");
+      const fallback = page.getByText("手动补充（兜底）", { exact: true });
+      await fallback.click();
+      const add = page.getByRole("form", { name: "添加食材" });
+      for (const [name, status] of [
+        [low, "low"],
+        [out, "out"],
+      ]) {
+        await add.getByLabel("食材名称").fill(name);
+        await add.getByLabel("库存状态").selectOption(status);
+        await add.getByLabel("购买日期").fill("2026-11-29");
+        await add.getByLabel("备注").fill("放在上层");
+        await submit(page, () =>
+          add.getByRole("button", { name: "＋添加" }).click(),
+        );
+        await expect(add.getByLabel("食材名称")).toHaveValue("");
+      }
+      await fallback.click();
+
+      const chip = inventoryChip(page, low);
+      const details = inventoryDetails(page, low);
+      for (const viewport of [
+        { width: 390, height: 844 },
+        { width: 1440, height: 900 },
+        { width: 3440, height: 1440 },
+      ]) {
+        await page.setViewportSize(viewport);
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => document.documentElement.scrollWidth - innerWidth,
+            ),
+          )
+          .toBeLessThanOrEqual(0);
+        await expect(page.getByText(out, { exact: true })).toHaveCount(0);
+        await expect(chip.locator("[data-low-stock]")).toBeVisible();
+        await expect(chip).toHaveAttribute("title", "快没了");
+        await expect(details).toHaveCount(0);
+        await chip.click();
+        await expect(details.getByText("放在上层")).toBeVisible();
+        await expect(details.getByText("2026-11-29")).toBeVisible();
+        await expect(details.getByText("最近更新")).toBeVisible();
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => document.documentElement.scrollWidth - innerWidth,
+            ),
+          )
+          .toBeLessThanOrEqual(0);
+        if (viewport.width === 390) {
+          const panel = (await details.boundingBox())!;
+          expect(panel.y + panel.height).toBeCloseTo(viewport.height, 0);
+        }
+        await page.keyboard.press("Escape");
+        await expect(details).toHaveCount(0);
+        await expect(chip).toBeFocused();
+      }
+      for (const key of ["Enter", "Space"]) {
+        await chip.press(key);
+        await expect(details).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(details).toHaveCount(0);
+      }
+    } finally {
+      const cleanup = await dataAction(dataRequest, "cleanup-inventory", {
+        names: [low, out],
       });
       expect(cleanup.status(), "inventory cleanup status").toBe(200);
     }

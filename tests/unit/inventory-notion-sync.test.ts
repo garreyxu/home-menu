@@ -136,7 +136,7 @@ describe("Notion inventory configuration and mapping", () => {
     });
   });
 
-  it("skips blank titles, caps names, and falls back to name-based grouping", () => {
+  it("skips blank titles, caps names, and displays unrecognized categories under 其他", () => {
     expect(mapInventoryPage(page("   "))).toBeNull();
     expect(
       mapInventoryPage(page("菜".repeat(201)))?.canonical_name,
@@ -156,7 +156,10 @@ describe("Notion inventory configuration and mapping", () => {
         },
         { canonicalName: "鸡蛋", category: "蔬菜菌菇", status: "low" },
       ]).groups.map(({ group, items }) => [group, items.length]),
-    ).toEqual([["蔬菜菌菇", 2]]);
+    ).toEqual([
+      ["蔬菜菌菇", 1],
+      ["其他", 1],
+    ]);
   });
 
   it("shows only stocked ready and leftover items in the ready-to-eat section", () => {

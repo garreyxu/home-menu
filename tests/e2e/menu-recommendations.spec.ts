@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { e2eCredentials, login } from "./credentials";
+import { inventoryChip, inventoryDetails } from "./inventory-helpers";
 import {
   dataAction,
   expect,
@@ -41,9 +42,8 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
   const cards = set.getByRole("listitem");
   const headings = cards.getByRole("heading");
   const board = page.getByRole("region", { name: "一周菜单" });
-  const row = page
-    .locator("[data-inventory-item]")
-    .filter({ has: page.getByRole("heading", { name: stock, exact: true }) });
+  const chip = inventoryChip(page, stock);
+  const details = inventoryDetails(page, stock);
   const spinachCard = cards
     .filter({
       has: page.getByText(`先用：${stock}`, { exact: true }),
@@ -69,7 +69,8 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
     await form.getByLabel("库存状态").selectOption("low");
     await form.getByLabel("购买日期").fill("2020-01-01");
     await form.getByRole("button", { name: "＋添加" }).click();
-    await expect(row.getByText("该先用", { exact: true })).toBeVisible();
+    await chip.click();
+    await expect(details.getByText("该先用", { exact: true })).toBeVisible();
 
     await page.goto(`/?week=${week}`);
     await board.getByRole("link", { name: "周菜单推荐", exact: true }).click();
@@ -157,8 +158,9 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
     }
 
     await page.goto(`/inventory?week=${week}`);
-    await row.getByRole("button", { name: "删除" }).click();
-    await expect(row).toHaveCount(0);
+    await chip.click();
+    await details.getByRole("button", { name: "删除" }).click();
+    await expect(chip).toHaveCount(0);
   } finally {
     try {
       await waitForMenuActions(page);

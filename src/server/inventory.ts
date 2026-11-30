@@ -23,6 +23,7 @@ export type InventoryItem = Pick<
   | "eatType"
   | "notionPageId"
   | "category"
+  | "updatedAt"
 >;
 
 // Local dev and CI can exercise inventory without Neon. Share the map across
@@ -48,6 +49,7 @@ export async function listInventory() {
         eatType: item.eatType ?? ("cook" as const),
         notionPageId: item.notionPageId ?? null,
         category: item.category ?? null,
+        updatedAt: item.updatedAt ?? null,
       }))
       .sort((a, b) => a.canonicalName.localeCompare(b.canonicalName));
   }
@@ -61,6 +63,7 @@ export async function listInventory() {
       eatType: inventoryItems.eatType,
       notionPageId: inventoryItems.notionPageId,
       category: inventoryItems.category,
+      updatedAt: inventoryItems.updatedAt,
     })
     .from(inventoryItems)
     .orderBy(inventoryItems.canonicalName);
@@ -68,7 +71,7 @@ export async function listInventory() {
 
 type InventoryInput = Omit<
   InventoryItem,
-  "id" | "eatType" | "notionPageId" | "category"
+  "id" | "eatType" | "notionPageId" | "category" | "updatedAt"
 > &
   Partial<Pick<InventoryItem, "eatType" | "notionPageId" | "category">>;
 
@@ -91,7 +94,7 @@ export async function insertInventoryItem(input: InventoryInput) {
         return false;
     }
     const id = randomUUID();
-    items.set(id, { ...item, id });
+    items.set(id, { ...item, id, updatedAt: new Date() });
     return true;
   }
   const [created] = await getDb()
@@ -112,7 +115,7 @@ export async function updateInventoryItem(
     const items = localInventory();
     const item = items.get(id);
     if (!item) throw new MenuInputError("这项食材已被删除，请刷新库存。");
-    items.set(id, { ...item, ...changes });
+    items.set(id, { ...item, ...changes, updatedAt: new Date() });
     return;
   }
   const [updated] = await getDb()
@@ -258,6 +261,7 @@ export async function upsertConfirmedInventory(
         eatType: previous?.eatType ?? "cook",
         notionPageId: previous?.notionPageId ?? null,
         category: previous?.category ?? null,
+        updatedAt: new Date(),
       });
     }
     for (const alias of aliases.values()) saveLocalAlias(alias);

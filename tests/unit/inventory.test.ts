@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ingredientGroup, INGREDIENT_GROUPS } from "@/lib/ingredient-groups";
 import { shouldUseFirst } from "@/lib/inventory-freshness";
-import { groupInventory, type InventoryStatus } from "@/lib/inventory";
+import { groupInventory } from "@/lib/inventory";
 import { parseInventoryItem } from "@/lib/inventory-input";
 
 const today = "2026-03-10";
@@ -45,26 +44,47 @@ describe("inventory freshness", () => {
 });
 
 describe("inventory grouping", () => {
-  it("orders active groups by the shared taxonomy and separates out items", () => {
-    const active = ["苹果", "八角", "面粉", "豆腐", "菠菜", "虾", "五花肉"].map(
-      (canonicalName, index) => ({
-        canonicalName,
-        status: (index % 2 ? "in_stock" : "low") as InventoryStatus,
-      }),
-    );
-    const missing = { canonicalName: "鸡腿", status: "out" } as const;
-    const { groups, out } = groupInventory([missing, ...active]);
-    expect(groups.map(({ group }) => group)).toEqual(INGREDIENT_GROUPS);
-    for (const item of active)
-      expect(
-        groups.find(
-          ({ group }) => group === ingredientGroup(item.canonicalName),
-        )?.items,
-      ).toEqual([item]);
-    expect(out).toEqual([missing]);
-    expect(
-      groupInventory([active[0]]).groups.map(({ group }) => group),
-    ).toEqual(["其他"]);
+  it("uses category, sorts by name, puts uncategorized stock last and flags low stock", () => {
+    const carrot = {
+      canonicalName: "胡萝卜",
+      category: "蔬菜菌菇",
+      status: "low",
+    } as const;
+    const cabbage = {
+      canonicalName: "白菜",
+      category: "蔬菜菌菇",
+      status: "in_stock",
+    } as const;
+    const fish = {
+      canonicalName: "鱼丸",
+      category: "肉",
+      status: "in_stock",
+    } as const;
+    const spinach = {
+      canonicalName: "菠菜",
+      category: null,
+      status: "in_stock",
+    } as const;
+    const missing = {
+      canonicalName: "鸡腿",
+      category: "肉",
+      status: "out",
+    } as const;
+
+    expect(groupInventory([spinach, missing, carrot, fish, cabbage])).toEqual({
+      groups: [
+        { group: "肉", items: [{ ...fish, lowStock: false }] },
+        {
+          group: "蔬菜菌菇",
+          items: [
+            { ...cabbage, lowStock: false },
+            { ...carrot, lowStock: true },
+          ],
+        },
+        { group: "其他", items: [{ ...spinach, lowStock: false }] },
+      ],
+      out: [missing],
+    });
   });
 });
 

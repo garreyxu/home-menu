@@ -8,7 +8,6 @@ import {
   editInventoryItem,
 } from "@/app/inventory-actions";
 import { StampButton } from "@/components/stamp-button";
-import { frameLetter } from "@/lib/frames";
 import {
   INVENTORY_EAT_TYPES,
   INVENTORY_EAT_TYPE_LABELS,
@@ -130,11 +129,11 @@ export function AddInventoryForm({ today }: { today: string }) {
   );
 }
 
-export function InventoryRow({
+export function InventoryDetails({
   item,
   useFirst,
 }: {
-  item: InventoryItem;
+  item: Omit<InventoryItem, "updatedAt"> & { updatedAt: Date | null };
   useFirst: boolean;
 }) {
   const [pending, startTransition] = useTransition();
@@ -166,30 +165,40 @@ export function InventoryRow({
   }
 
   return (
-    <li
-      data-inventory-item
-      className={`min-w-0 space-y-3 bg-paper p-4 frame-card frame-card-${frameLetter(item.id)}`}
-    >
-      <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
-        <h4 className="min-w-0 text-lg font-bold break-all text-sumi">
-          {item.canonicalName}
-        </h4>
-        {useFirst && (
-          <span className="frame-tag frame-tag-a px-2 py-1 text-xs font-bold text-shu">
-            该先用
-          </span>
-        )}
-      </div>
-      {item.boughtAt && (
-        <p className="text-sm text-sumi-soft">
-          购买日期 <time dateTime={item.boughtAt}>{item.boughtAt}</time>
-        </p>
-      )}
-      {item.note && (
-        <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere] text-sumi">
-          {item.note}
-        </p>
-      )}
+    <div className="space-y-3">
+      {useFirst && <p className="text-xs font-bold text-shu">该先用</p>}
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm text-sumi">
+        <dt>买入日期</dt>
+        <dd>
+          {item.boughtAt ? (
+            <time dateTime={item.boughtAt}>{item.boughtAt}</time>
+          ) : (
+            "—"
+          )}
+        </dd>
+        <dt>备注</dt>
+        <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+          {item.note || "—"}
+        </dd>
+        <dt>食用方式</dt>
+        <dd>{INVENTORY_EAT_TYPE_LABELS[item.eatType]}</dd>
+        <dt>状态</dt>
+        <dd>{INVENTORY_STATUS_LABELS[item.status]}</dd>
+        <dt>最近更新</dt>
+        <dd>
+          {item.updatedAt ? (
+            <time dateTime={item.updatedAt.toISOString()}>
+              {new Intl.DateTimeFormat("zh-CN", {
+                dateStyle: "medium",
+                timeStyle: "short",
+                timeZone: "America/Los_Angeles",
+              }).format(item.updatedAt)}
+            </time>
+          ) : (
+            "—"
+          )}
+        </dd>
+      </dl>
       <div
         role="group"
         aria-label="切换库存状态"
@@ -245,6 +254,6 @@ export function InventoryRow({
           {error}
         </p>
       )}
-    </li>
+    </div>
   );
 }

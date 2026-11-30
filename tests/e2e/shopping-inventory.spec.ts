@@ -1,4 +1,5 @@
 import { e2eCredentials, login } from "./credentials";
+import { inventoryChip, inventoryDetails } from "./inventory-helpers";
 import { dataAction, expect, persistMenuAction, test } from "./fixtures";
 import { openShoppingList } from "./shopping-list-helpers";
 
@@ -19,11 +20,6 @@ test("shopping sinks stock and purchased items, and resets weekly overrides", as
       has: page.getByText(name, { exact: true }),
     });
   const purchased = page.locator(".shopping-purchased");
-  const inventoryRow = (name: string) =>
-    page.locator("[data-inventory-item]").filter({
-      has: page.getByRole("heading", { name, exact: true }),
-    });
-
   try {
     const seed = await dataAction(dataRequest, "seed-shopping-inventory", {
       week,
@@ -40,7 +36,7 @@ test("shopping sinks stock and purchased items, and resets weekly overrides", as
       await add.getByLabel("食材名称").fill(name);
       await add.getByLabel("库存状态").selectOption(status);
       await add.getByRole("button", { name: "＋添加" }).click();
-      await expect(inventoryRow(name)).toBeVisible();
+      await expect(inventoryChip(page, name)).toBeVisible();
     }
 
     await page.goto(`/?week=${week}`);
@@ -118,8 +114,11 @@ test("shopping sinks stock and purchased items, and resets weekly overrides", as
 
     await page.goto("/inventory");
     for (const name of [spinach, egg]) {
-      await inventoryRow(name).getByRole("button", { name: "删除" }).click();
-      await expect(inventoryRow(name)).toHaveCount(0);
+      await inventoryChip(page, name).click();
+      await inventoryDetails(page, name)
+        .getByRole("button", { name: "删除" })
+        .click();
+      await expect(inventoryChip(page, name)).toHaveCount(0);
     }
   } finally {
     const cleanup = await dataAction(

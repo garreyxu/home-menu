@@ -1,4 +1,4 @@
-import { ingredientGroup, INGREDIENT_GROUPS } from "./ingredient-groups";
+import { INGREDIENT_GROUPS } from "./ingredient-groups";
 
 export const MAX_INVENTORY_NAME = 200;
 export const MAX_INVENTORY_NOTE = 500;
@@ -33,6 +33,15 @@ export function isReadyToEat(item: {
   );
 }
 
+const nameOrder = new Intl.Collator("zh-Hans-u-co-pinyin");
+
+export function compareInventoryNames(
+  a: { canonicalName: string },
+  b: { canonicalName: string },
+) {
+  return nameOrder.compare(a.canonicalName, b.canonicalName);
+}
+
 export function groupInventory<
   T extends {
     canonicalName: string;
@@ -42,20 +51,20 @@ export function groupInventory<
 >(items: readonly T[]) {
   const groups = INGREDIENT_GROUPS.map((group) => ({
     group,
-    items: [] as T[],
+    items: [] as (T & { lowStock: boolean })[],
   }));
   const out: T[] = [];
   for (const item of items) {
     if (item.status === "out") {
       out.push(item);
-    } else {
-      groups[
-        INGREDIENT_GROUPS.indexOf(
-          inventoryCategory(item.category) ??
-            ingredientGroup(item.canonicalName),
-        )
-      ].items.push(item);
+      continue;
     }
+    const category = inventoryCategory(item.category) ?? "其他";
+    groups[INGREDIENT_GROUPS.indexOf(category)].items.push({
+      ...item,
+      lowStock: item.status === "low",
+    });
   }
-  return { groups: groups.filter((group) => group.items.length > 0), out };
+  for (const group of groups) group.items.sort(compareInventoryNames);
+  return { groups: groups.filter(({ items }) => items.length > 0), out };
 }

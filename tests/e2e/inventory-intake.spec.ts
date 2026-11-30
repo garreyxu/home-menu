@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { e2eCredentials, login } from "./credentials";
+import { inventoryChip } from "./inventory-helpers";
 import { dataAction, expect, test, waitForMenuActions } from "./fixtures";
 
 const credentials = e2eCredentials();
@@ -9,11 +10,6 @@ function scope() {
 }
 
 const reviewRows = (page: Page) => page.locator("[data-intake-row]");
-const inventoryRow = (page: Page, name: string) =>
-  page.locator("[data-inventory-item]").filter({
-    has: page.getByRole("heading", { name, exact: true }),
-  });
-
 async function openInventory(page: Page) {
   await login(page, credentials!.username, credentials!.password);
   await page.goto("/inventory");
@@ -73,7 +69,7 @@ test.describe("fridge inventory intake", () => {
       await row.getByLabel("原始品名").fill(rawTexts[0]);
       await row.getByLabel("食材名称").fill(names[0]);
       await page.getByRole("button", { name: "确认入库" }).click();
-      await expect(inventoryRow(page, names[0])).toBeVisible();
+      await expect(inventoryChip(page, names[0])).toBeVisible();
       await expect(row).toHaveCount(0);
     } finally {
       await cleanupIntake(page, dataRequest, names, rawTexts);
