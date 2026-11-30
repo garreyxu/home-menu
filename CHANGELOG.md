@@ -22,6 +22,8 @@
 
 ### Internal / Tests
 
+- Preview E2E now runs an authentication smoke check by default and skips docs-only PRs. The full preview suite and screenshots are available via manual dispatch.
+
 - 本地开发和 CI 未配置数据库时，冰箱库存可使用进程内存储。
 
 - Preview recipe screenshots capture the numbered step seals under whatever section heading the recipe uses, including 步骤 and workstation titles such as 烹煮.
