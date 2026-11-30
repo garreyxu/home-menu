@@ -1,4 +1,7 @@
-import { ingredientGroup, INGREDIENT_GROUPS } from "./ingredient-groups";
+import {
+  classifyInventoryName,
+  INVENTORY_CATEGORIES,
+} from "./inventory-categories";
 
 export const MAX_INVENTORY_NAME = 200;
 export const MAX_INVENTORY_NOTE = 500;
@@ -20,7 +23,11 @@ export const INVENTORY_EAT_TYPE_LABELS: Record<InventoryEatType, string> = {
 };
 
 export function inventoryCategory(category: string | null | undefined) {
-  return INGREDIENT_GROUPS.find((group) => group === category) ?? null;
+  return INVENTORY_CATEGORIES.find((group) => group === category) ?? null;
+}
+
+export function isLeftoverName(name: string): boolean {
+  return /剩|leftover/i.test(name);
 }
 
 export function isReadyToEat(item: {
@@ -33,6 +40,15 @@ export function isReadyToEat(item: {
   );
 }
 
+const nameOrder = new Intl.Collator("zh-Hans-u-co-pinyin");
+
+export function compareInventoryNames(
+  a: { canonicalName: string },
+  b: { canonicalName: string },
+) {
+  return nameOrder.compare(a.canonicalName, b.canonicalName);
+}
+
 export function groupInventory<
   T extends {
     canonicalName: string;
@@ -40,22 +56,24 @@ export function groupInventory<
     category?: string | null;
   },
 >(items: readonly T[]) {
-  const groups = INGREDIENT_GROUPS.map((group) => ({
+  const groups = INVENTORY_CATEGORIES.map((group) => ({
     group,
-    items: [] as T[],
+    items: [] as (T & { lowStock: boolean })[],
   }));
   const out: T[] = [];
   for (const item of items) {
     if (item.status === "out") {
       out.push(item);
-    } else {
-      groups[
-        INGREDIENT_GROUPS.indexOf(
-          inventoryCategory(item.category) ??
-            ingredientGroup(item.canonicalName),
-        )
-      ].items.push(item);
+      continue;
     }
+    const category =
+      inventoryCategory(item.category) ??
+      classifyInventoryName(item.canonicalName);
+    groups[INVENTORY_CATEGORIES.indexOf(category)].items.push({
+      ...item,
+      lowStock: item.status === "low",
+    });
   }
-  return { groups: groups.filter((group) => group.items.length > 0), out };
+  for (const group of groups) group.items.sort(compareInventoryNames);
+  return { groups: groups.filter(({ items }) => items.length > 0), out };
 }

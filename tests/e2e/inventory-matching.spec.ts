@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { e2eCredentials, login } from "./credentials";
+import { inventoryChip, inventoryDetails } from "./inventory-helpers";
 import { dataAction, expect, test } from "./fixtures";
 
 const credentials = e2eCredentials();
@@ -25,7 +26,7 @@ async function checkOverflow(page: Page) {
           message: `horizontal overflow at ${viewport.width} on ${page.url()}`,
         },
       )
-      .toBeLessThanOrEqual(1);
+      .toBeLessThanOrEqual(0);
   }
 }
 
@@ -40,10 +41,7 @@ test.describe("fridge recommendations", () => {
     const spinach = `菠菜 ${suffix}`;
     const names = [spinach, `鸡蛋 ${suffix}`];
     const affordance = page.getByRole("link", { name: /冰箱能做/ });
-    const inventoryItems = page.locator("[data-inventory-item]");
-    const fixtureRow = inventoryItems.filter({
-      has: page.getByRole("heading", { name: spinach, exact: true }),
-    });
+    const fixtureChip = inventoryChip(page, spinach);
 
     try {
       const seed = await dataAction(dataRequest, "seed-inventory-matching", {
@@ -56,11 +54,10 @@ test.describe("fridge recommendations", () => {
       const fallback = page.getByText("手动补充（兜底）", { exact: true });
       await fallback.click();
       const add = page.getByRole("form", { name: "添加食材" });
-      await add.getByLabel("食材名称").fill(spinach);
-      await add.getByLabel("库存状态").selectOption("in_stock");
-      await add.getByLabel("购买日期").fill("2020-01-01");
+      await add.getByLabel("名称", { exact: true }).fill(spinach);
+      await add.getByLabel("日期", { exact: true }).fill("2020-01-01");
       await add.getByRole("button", { name: "＋添加" }).click();
-      await expect(fixtureRow).toBeVisible();
+      await expect(fixtureChip).toBeVisible();
 
       const recommendations = page.getByRole("region", {
         name: "需要烹饪的推荐菜",
@@ -98,20 +95,18 @@ test.describe("fridge recommendations", () => {
       if (!(await add.isVisible())) await fallback.click();
 
       // Keep the recommendation list active even after the spinach is removed.
-      await add.getByLabel("食材名称").fill(names[1]);
-      await add.getByLabel("库存状态").selectOption("in_stock");
+      await add.getByLabel("名称", { exact: true }).fill(names[1]);
       await add.getByRole("button", { name: "＋添加" }).click();
-      await expect(
-        inventoryItems.getByRole("heading", { name: names[1], exact: true }),
-      ).toBeVisible();
+      await expect(inventoryChip(page, names[1])).toBeVisible();
 
-      await fixtureRow.getByRole("button", { name: "删除" }).click();
-      await expect(fixtureRow).toHaveCount(0);
+      await fixtureChip.click();
+      await inventoryDetails(page, spinach)
+        .getByRole("button", { name: "删除" })
+        .click();
+      await expect(fixtureChip).toHaveCount(0);
+      await expect(stirFry).toHaveCount(0);
       await expect(
-        stirFry.getByText("差 1–2 样", { exact: true }),
-      ).toBeVisible();
-      await expect(
-        stirFry.getByText(`还缺 ${spinach}`, { exact: true }),
+        almost.getByText(`还缺 ${spinach}`, { exact: true }),
       ).toBeVisible();
     } finally {
       const cleanup = await dataAction(

@@ -46,12 +46,16 @@ export async function writeWeeklyRecommendationFixtures(
   suffix: string,
   name: string,
   seed: boolean,
+  short = false,
 ) {
   const base = BigInt(`0x1${suffix}`).toString();
   const fixtures = Array.from({ length: 9 }, (_, index) => ({
     notionPageId: `e2e:${runId}:${weeklyFixtureKey(week)}${base}${index}`,
     name: `推荐${index + 1} ${name}`,
-    ingredients: `${name}，鸡蛋 [e2e:${runId}:${suffix}]`,
+    ingredients:
+      short && index > 0
+        ? `鸡蛋 [e2e:${runId}:${suffix}]`
+        : `${name}，鸡蛋 [e2e:${runId}:${suffix}]`,
   }));
   await saveFixtures(fixtures, seed);
 }

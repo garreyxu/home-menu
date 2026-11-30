@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useId, useState, useTransition, type FormEvent } from "react";
 import {
   addInventoryItem,
   changeInventoryStatus,
@@ -8,8 +8,8 @@ import {
   editInventoryItem,
 } from "@/app/inventory-actions";
 import { StampButton } from "@/components/stamp-button";
-import { frameLetter } from "@/lib/frames";
 import {
+  isLeftoverName,
   INVENTORY_EAT_TYPES,
   INVENTORY_EAT_TYPE_LABELS,
   INVENTORY_STATUSES,
@@ -17,6 +17,7 @@ import {
   MAX_INVENTORY_NAME,
   MAX_INVENTORY_NOTE,
 } from "@/lib/inventory";
+import { useInventorySpeech } from "./use-inventory-speech";
 import type { InventoryItem } from "@/server/inventory";
 
 export const fieldClass =
@@ -71,15 +72,32 @@ export function AddInventoryForm({ today }: { today: string }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
 
+  const nameId = useId();
+  const [name, setName] = useState("");
+  const [leftoverOverride, setLeftoverOverride] = useState<boolean | null>(
+    null,
+  );
+  const leftover = leftoverOverride ?? isLeftoverName(name);
+  const speech = useInventorySpeech((transcript) => {
+    setName(transcript.slice(0, MAX_INVENTORY_NAME));
+  });
+
   function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    speech.stop();
     const form = event.currentTarget;
     const data = new FormData(form);
+    if (leftoverOverride !== null) {
+      data.set("eatType", leftoverOverride ? "leftover" : "cook");
+    }
     setError("");
     startTransition(async () => {
       const result = await addInventoryItem(data);
-      if (result.ok) form.reset();
-      else setError(result.error);
+      if (result.ok) {
+        form.reset();
+        setName("");
+        setLeftoverOverride(null);
+      } else setError(result.error);
     });
   }
 
@@ -91,28 +109,67 @@ export function AddInventoryForm({ today }: { today: string }) {
     >
       <fieldset
         disabled={pending}
-        className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,2fr)_auto]"
+        className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto_auto]"
       >
+        <div className="min-w-0 space-y-1">
+          <label className={labelClass} htmlFor={nameId}>
+            名称
+          </label>
+          <div className="relative">
+            <input
+              value={name}
+              onChange={(event) => setName(event.currentTarget.value)}
+              id={nameId}
+              className={`${fieldClass}${speech.supported ? " pr-12" : ""}`}
+              name="name"
+              maxLength={MAX_INVENTORY_NAME}
+              required
+            />
+            {speech.supported && (
+              <button
+                className="focus-ring absolute inset-y-0 right-0 grid w-11 cursor-pointer place-items-center rounded-sm text-ai aria-pressed:bg-paper-shade aria-pressed:text-shu"
+                type="button"
+                aria-label={speech.listening ? "停止语音输入" : "语音输入"}
+                aria-pressed={speech.listening}
+                onClick={speech.toggle}
+              >
+                <svg
+                  aria-hidden="true"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                >
+                  <rect x="9" y="2" width="6" height="12" rx="3" />
+                  <path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-3 0h6" />
+                </svg>
+              </button>
+            )}
+          </div>
+        </div>
         <label className={labelClass}>
-          <span>食材名称</span>
+          <span>日期</span>
           <input
             className={fieldClass}
-            name="name"
-            maxLength={MAX_INVENTORY_NAME}
-            required
+            type="date"
+            name="boughtAt"
+            defaultValue={today}
           />
         </label>
-        <label className={labelClass}>
-          <span>库存状态</span>
-          <select className={fieldClass} name="status" defaultValue="in_stock">
-            {INVENTORY_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {INVENTORY_STATUS_LABELS[status]}
-              </option>
-            ))}
-          </select>
+        <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm font-medium text-sumi">
+          <input
+            className="focus-ring size-4 accent-ai"
+            type="checkbox"
+            checked={leftover}
+            onChange={(event) =>
+              setLeftoverOverride(event.currentTarget.checked)
+            }
+          />
+          剩菜
         </label>
-        <InventoryDetailsFields boughtAt={today} />
         <StampButton
           type="submit"
           disabled={pending}
@@ -121,20 +178,20 @@ export function AddInventoryForm({ today }: { today: string }) {
           ＋添加
         </StampButton>
       </fieldset>
-      {error && (
+      {(error || speech.error) && (
         <p role="alert" className="mt-2 text-sm text-shu">
-          {error}
+          {error || speech.error}
         </p>
       )}
     </form>
   );
 }
 
-export function InventoryRow({
+export function InventoryDetails({
   item,
   useFirst,
 }: {
-  item: InventoryItem;
+  item: Omit<InventoryItem, "updatedAt"> & { updatedAt: Date | null };
   useFirst: boolean;
 }) {
   const [pending, startTransition] = useTransition();
@@ -166,30 +223,40 @@ export function InventoryRow({
   }
 
   return (
-    <li
-      data-inventory-item
-      className={`min-w-0 space-y-3 bg-paper p-4 frame-card frame-card-${frameLetter(item.id)}`}
-    >
-      <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
-        <h4 className="min-w-0 text-lg font-bold break-all text-sumi">
-          {item.canonicalName}
-        </h4>
-        {useFirst && (
-          <span className="frame-tag frame-tag-a px-2 py-1 text-xs font-bold text-shu">
-            该先用
-          </span>
-        )}
-      </div>
-      {item.boughtAt && (
-        <p className="text-sm text-sumi-soft">
-          购买日期 <time dateTime={item.boughtAt}>{item.boughtAt}</time>
-        </p>
-      )}
-      {item.note && (
-        <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere] text-sumi">
-          {item.note}
-        </p>
-      )}
+    <div className="space-y-3">
+      {useFirst && <p className="text-xs font-bold text-shu">该先用</p>}
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm text-sumi">
+        <dt>买入日期</dt>
+        <dd>
+          {item.boughtAt ? (
+            <time dateTime={item.boughtAt}>{item.boughtAt}</time>
+          ) : (
+            "—"
+          )}
+        </dd>
+        <dt>备注</dt>
+        <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+          {item.note || "—"}
+        </dd>
+        <dt>食用方式</dt>
+        <dd>{INVENTORY_EAT_TYPE_LABELS[item.eatType]}</dd>
+        <dt>状态</dt>
+        <dd>{INVENTORY_STATUS_LABELS[item.status]}</dd>
+        <dt>最近更新</dt>
+        <dd>
+          {item.updatedAt ? (
+            <time dateTime={item.updatedAt.toISOString()}>
+              {new Intl.DateTimeFormat("zh-CN", {
+                dateStyle: "medium",
+                timeStyle: "short",
+                timeZone: "America/Los_Angeles",
+              }).format(item.updatedAt)}
+            </time>
+          ) : (
+            "—"
+          )}
+        </dd>
+      </dl>
       <div
         role="group"
         aria-label="切换库存状态"
@@ -245,6 +312,6 @@ export function InventoryRow({
           {error}
         </p>
       )}
-    </li>
+    </div>
   );
 }

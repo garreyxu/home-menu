@@ -6,6 +6,10 @@
 
 ### Fixed
 
+- 库存页按 Notion 分类顺序分组，缺少有效分类时按名称归类。手动补充支持自动识别剩菜和手动切换。
+
+- 库存页「需要烹饪的推荐菜」只推荐至少匹配一样库存食材的菜，数量不足时显示提示。
+
 - 切换菜品墙分类后，从周菜单打开其他分类的菜，做法仍显示自己的水彩头图。
 
 - 做法的头图随正文滚动，电脑上点击周菜单里的菜即可打开做法。
@@ -33,6 +37,14 @@
 - E2E tests seed run-owned dishes and reserved future weeks, isolate parallel tests, and verify cleanup through a guarded test-only API. Await persisted mutations before reload/teardown, delete scoped children before parents, and use short fixture dish names.
 
 ### Changed
+
+- 周菜单只推荐至少匹配一项「有」或「快没了」食材的菜，推荐不足时留空提示，「换一道」「换一批」没有替代菜时保留当前推荐。
+- 库存手动补充只需填写名称和日期，日期默认洛杉矶当天，库存状态、食用方式和分类由服务端填写。
+- 语音输入移到库存名称框末尾，识别结果填入名称，等待用户提交。
+
+- 「马上能吃」中该先用的食材标签显示小「先」徽标。
+
+- 冰箱库存改为按 Notion 分类排列的紧凑标签。「快没了」以琥珀色圆点提示，「没了」从主视图隐藏，点击标签查看详情。「马上能吃」也采用紧凑标签。
 
 - 手机周菜单按住菜品 450 毫秒后松手打开做法，做法底部可以移到其他餐次或从这顿删掉；按住后再移动超过 8 像素仍拖拽换餐。自定义条目仍打开长按菜单。从菜品墙打开的做法不变。
 

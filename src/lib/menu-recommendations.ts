@@ -1,4 +1,4 @@
-import { rankCookable } from "./inventory-matching";
+import { rankStockedRecommendations } from "./inventory-matching";
 import type { WeekMenuView } from "./menu-slots";
 
 type CatalogDish = {
@@ -16,6 +16,8 @@ export type Recommendation = {
   missingCount: number;
   expiringUsed: string[];
 };
+
+export const shortOnStock = "库存里能做的就这些了，补点食材再来";
 
 const meatCategory = /^(猪|牛|鸡|羊|鸭|鹅|鱼|虾|蟹|海鲜)/;
 
@@ -37,12 +39,12 @@ export function recommendationSize(week: WeekMenuView) {
 
 export function recommendationPool(
   catalog: readonly CatalogDish[],
-  inventory: Parameters<typeof rankCookable>[1],
+  inventory: Parameters<typeof rankStockedRecommendations>[1],
   today: string,
   week: WeekMenuView,
 ) {
   return excludeScheduled(
-    rankCookable(catalog, inventory, today).map(
+    rankStockedRecommendations(catalog, inventory, today).map(
       ({
         dish,
         stockedCount,
@@ -85,12 +87,12 @@ export function swapOne(
   pool: readonly Recommendation[],
   { batch, seenIds }: SwapState,
   index: number,
-): SwapState {
+): SwapState | null {
   const current = batch[index];
   const alternatives = pool.filter(
     ({ id }) => !batch.some((dish) => dish.id === id),
   );
-  if (!current || !alternatives.length) return { batch, seenIds };
+  if (!current || !alternatives.length) return null;
   const unseen = alternatives.filter(({ id }) => !seenIds.has(id));
   const choices = unseen.length ? unseen : alternatives;
   const others = batch.filter((_, i) => i !== index);
@@ -112,25 +114,17 @@ export function swapBatch(
   pool: readonly Recommendation[],
   { batch, seenIds }: SwapState,
   size: number,
-): SwapState {
+): SwapState | null {
   const current = new Set(batch.map(({ id }) => id));
-  const unseen = pool.filter(({ id }) => !current.has(id) && !seenIds.has(id));
-  const visited = pool.filter(({ id }) => !current.has(id) && seenIds.has(id));
-  const retained = pool.filter(({ id }) => current.has(id));
-  const next = chooseBatch([...unseen, ...visited, ...retained], size);
-
-  // Change positions when retained dishes would otherwise stay in place.
-  const collisions = (dishes: Recommendation[]) =>
-    dishes.filter(({ id }, index) => id === batch[index]?.id).length;
-  let rotated = next;
-  for (let offset = 1; offset < next.length && collisions(rotated); offset++) {
-    const candidate = [...next.slice(offset), ...next.slice(0, offset)];
-    if (collisions(candidate) < collisions(rotated)) rotated = candidate;
-  }
+  const alternatives = pool.filter(({ id }) => !current.has(id));
+  if (!alternatives.length) return null;
+  const unseen = alternatives.filter(({ id }) => !seenIds.has(id));
+  const visited = alternatives.filter(({ id }) => seenIds.has(id));
+  const next = chooseBatch([...unseen, ...visited], size);
   const history =
     unseen.length >= size ? seenIds : new Set(unseen.map(({ id }) => id));
   return {
-    batch: rotated,
-    seenIds: new Set([...history, ...rotated.map(({ id }) => id)]),
+    batch: next,
+    seenIds: new Set([...history, ...next.map(({ id }) => id)]),
   };
 }

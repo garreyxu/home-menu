@@ -373,6 +373,8 @@ test("checking an item moves it to the purchased section without reloading or ju
   await persistMenuAction(page, () => page.keyboard.press("Space"));
   await expect(names).toHaveText(["葱"]);
   await expect(tomato.locator("..")).toHaveCSS("transition-duration", "0s");
+  await expect(tomato).toBeEnabled();
+  await expect(tomato).toBeFocused();
   await persistMenuAction(page, () => page.keyboard.press("Space"));
   await expect(names).toHaveText(["番茄", "葱"]);
   await expect(tomato).not.toBeChecked();

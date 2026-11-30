@@ -13,14 +13,9 @@ import {
   insertInventoryItem,
   removeInventoryItem,
   updateInventoryItem,
-  upsertConfirmedInventory,
 } from "@/server/inventory";
-import {
-  isIntakeName,
-  MAX_REVIEW_ROWS,
-  normalizeIntakeRawText,
-  type IntakeRow,
-} from "@/lib/inventory-intake";
+import { classifyInventoryName } from "@/lib/inventory-categories";
+import { isLeftoverName } from "@/lib/inventory";
 import { MenuInputError } from "@/server/week";
 
 async function mutate(write: () => Promise<void>) {
@@ -53,14 +48,19 @@ export async function addInventoryItem(form: FormData) {
   return mutate(async () => {
     const item = parseInventoryItem({
       name: form.get("name"),
-      status: form.get("status"),
+      status: "in_stock",
       boughtAt: form.get("boughtAt") ?? undefined,
-      note: form.get("note"),
+      note: "",
     });
     if (
       !(await insertInventoryItem({
         ...item,
-        eatType: parseInventoryEatType(form.get("eatType")),
+        eatType: form.has("eatType")
+          ? parseInventoryEatType(form.get("eatType"))
+          : isLeftoverName(item.canonicalName)
+            ? "leftover"
+            : "cook",
+        category: classifyInventoryName(item.canonicalName),
       }))
     )
       throw new MenuInputError("库存里已经有同名食材。");
@@ -92,28 +92,5 @@ export async function editInventoryItem(id: string, form: FormData) {
 export async function deleteInventoryItem(id: string) {
   return mutate(async () => {
     await removeInventoryItem(parseItemId(id));
-  });
-}
-
-export async function confirmInventoryIntake(rows: IntakeRow[]) {
-  return mutate(async () => {
-    if (!Array.isArray(rows) || !rows.length || rows.length > MAX_REVIEW_ROWS)
-      throw new MenuInputError("请检查校对列表中的食材数量。");
-    const items = rows.map((row) => {
-      if (!isIntakeName(row?.rawText))
-        throw new MenuInputError("请填写有效的原始品名，最多 200 个字符。");
-      if (row.status !== "in_stock" && row.status !== "low")
-        throw new MenuInputError("请选择有效的库存状态。");
-      return {
-        ...parseInventoryItem({
-          name: row.canonicalName,
-          status: row.status,
-          boughtAt: row.boughtAt,
-          note: row.note,
-        }),
-        rawText: normalizeIntakeRawText(row.rawText),
-      };
-    });
-    await upsertConfirmedInventory(items);
   });
 }

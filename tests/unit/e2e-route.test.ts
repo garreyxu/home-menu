@@ -151,6 +151,7 @@ describe("route environment, session, and data scope", () => {
             runId: "run-1234",
             names: [name],
             week,
+            short: true,
           }),
         )
       ).status,
@@ -160,6 +161,7 @@ describe("route environment, session, and data scope", () => {
       week,
       "0123456789abcdef",
       name,
+      true,
       true,
     );
   });
