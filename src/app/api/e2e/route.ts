@@ -57,7 +57,7 @@ export async function POST(request: Request) {
             : shoppingFixture
               ? ["week"]
               : weeklyFixture
-                ? ["week", "names"]
+                ? ["week", "names", "short"]
                 : [
                       "cleanup-inventory",
                       "seed-inventory-matching",
@@ -156,6 +156,7 @@ export async function POST(request: Request) {
           suffix,
           names[0],
           seed,
+          body.short === true,
         );
       } finally {
         if (!seed) await removeInventoryItemsByName(names);

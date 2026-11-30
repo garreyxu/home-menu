@@ -1,50 +1,29 @@
 import { randomBytes } from "node:crypto";
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { e2eCredentials, login } from "./credentials";
 import { inventoryChip } from "./inventory-helpers";
-import { dataAction, expect, test, waitForMenuActions } from "./fixtures";
+import { dataAction, expect, test } from "./fixtures";
 
 const credentials = e2eCredentials();
-function scope() {
-  return `e2e:${process.env.E2E_RUN_ID}:${randomBytes(8).toString("hex")}`;
-}
 
-const reviewRows = (page: Page) => page.locator("[data-intake-row]");
 async function openInventory(page: Page) {
   await login(page, credentials!.username, credentials!.password);
   await page.goto("/inventory");
   await page.getByText("手动补充（兜底）", { exact: true }).click();
-}
-
-async function cleanupIntake(
-  page: Page,
-  request: APIRequestContext,
-  names: string[],
-  rawTexts: string[],
-) {
-  try {
-    await waitForMenuActions(page);
-  } finally {
-    const cleanup = await dataAction(request, "cleanup-inventory-intake", {
-      names,
-      rawTexts,
-    });
-    expect(cleanup.status(), "intake cleanup status").toBe(200);
-  }
+  return page.getByRole("form", { name: "添加食材" });
 }
 
 test.describe("fridge inventory intake", () => {
   test.skip(!credentials, "E2E_USERNAME and E2E_PASSWORD are not set");
 
-  test("reviews and saves an item from Web Speech", async ({
+  test("fills the two-field add form through the microphone without submitting", async ({
     page,
+    world,
     dataRequest,
   }) => {
-    const marker = scope();
-    const names = [`鲜牛奶 (${marker})`];
-    const rawTexts = [`牛奶 (${marker})`];
+    const item = `鲜牛奶 (e2e:${world.runId}:${randomBytes(8).toString("hex")})`;
     try {
-      await page.addInitScript(() => {
+      await page.addInitScript((transcript) => {
         Object.defineProperty(window, "SpeechRecognition", {
           configurable: true,
           value: class {
@@ -52,31 +31,84 @@ test.describe("fridge inventory intake", () => {
             onresult?: (event: { results: { transcript: string }[][] }) => void;
             onend?: () => void;
             start() {
-              queueMicrotask(() => {
-                if (this.lang === "zh-CN")
-                  this.onresult?.({ results: [[{ transcript: "买了牛奶" }]] });
-                this.onend?.();
-              });
+              window.addEventListener(
+                "test-speech-result",
+                () => {
+                  if (this.lang === "zh-CN")
+                    this.onresult?.({ results: [[{ transcript }]] });
+                  this.onend?.();
+                },
+                { once: true },
+              );
             }
             abort() {}
           },
         });
-      });
-      await openInventory(page);
-      await page.getByRole("button", { name: "语音输入" }).click();
-      const row = reviewRows(page).first();
-      await expect(row.getByLabel("原始品名")).toHaveValue("牛奶");
-      await row.getByLabel("原始品名").fill(rawTexts[0]);
-      await row.getByLabel("食材名称").fill(names[0]);
-      await page.getByRole("button", { name: "确认入库" }).click();
-      await expect(inventoryChip(page, names[0])).toBeVisible();
-      await expect(row).toHaveCount(0);
+      }, item);
+      const form = await openInventory(page);
+      const name = form.getByLabel("名称", { exact: true });
+      const date = form.getByLabel("日期", { exact: true });
+      const mic = form.getByRole("button", { name: "语音输入", exact: true });
+      await expect(form.locator("input, select, textarea")).toHaveCount(2);
+      await expect(name).toHaveAttribute("required", "");
+      await expect(date).toHaveAttribute("type", "date");
+      await expect(date).toHaveValue(
+        new Intl.DateTimeFormat("sv-SE", {
+          timeZone: "America/Los_Angeles",
+        }).format(new Date()),
+      );
+      await expect(page.getByRole("region", { name: "快速入库" })).toHaveCount(
+        0,
+      );
+      await expect(
+        name.locator("..").getByRole("button", { name: "语音输入" }),
+      ).toBeVisible();
+      for (const [width, height] of [
+        [390, 844],
+        [1440, 900],
+        [3440, 1440],
+      ]) {
+        await page.setViewportSize({ width, height });
+        const field = (await name.boundingBox())!;
+        const icon = (await mic.boundingBox())!;
+        expect(icon.x).toBeGreaterThan(field.x);
+        expect(icon.x + icon.width).toBeLessThanOrEqual(field.x + field.width);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - innerWidth,
+          ),
+        ).toBeLessThanOrEqual(0);
+      }
+      await mic.click();
+      const stop = form.getByRole("button", { name: "停止语音输入" });
+      await expect(stop).toHaveAttribute("aria-pressed", "true");
+      await stop.click();
+      await expect(mic).toHaveAttribute("aria-pressed", "false");
+      await mic.click();
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event("test-speech-result")),
+      );
+      await expect(name).toHaveValue(item);
+      await expect(inventoryChip(page, item)).toHaveCount(0);
+      await form.getByRole("button", { name: "＋添加" }).click();
+      await expect(inventoryChip(page, item)).toBeVisible();
+      await expect(name).toHaveValue("");
     } finally {
-      await cleanupIntake(page, dataRequest, names, rawTexts);
+      const cleanup = await dataAction(
+        dataRequest,
+        "cleanup-inventory-intake",
+        {
+          names: [item],
+          rawTexts: [item],
+        },
+      );
+      expect(cleanup.status()).toBe(200);
     }
   });
 
-  test("offers fallback when Web Speech is unavailable", async ({ page }) => {
+  test("hides the microphone when Web Speech is unavailable", async ({
+    page,
+  }) => {
     await page.addInitScript(() => {
       for (const name of ["SpeechRecognition", "webkitSpeechRecognition"]) {
         Object.defineProperty(window, name, {
@@ -85,13 +117,8 @@ test.describe("fridge inventory intake", () => {
         });
       }
     });
-    await openInventory(page);
-    await expect(page.getByRole("button", { name: "语音输入" })).toBeDisabled();
-    await expect(
-      page.getByText("浏览器不支持语音输入，请改用手录。"),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("form", { name: "添加食材" }).getByLabel("食材名称"),
-    ).toBeEnabled();
+    const form = await openInventory(page);
+    await expect(form.getByRole("button", { name: "语音输入" })).toHaveCount(0);
+    await expect(form.getByLabel("名称", { exact: true })).toBeEnabled();
   });
 });

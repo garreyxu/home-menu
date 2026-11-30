@@ -28,11 +28,15 @@ describe("weekly recommendation pool", () => {
         dish("old", "菠菜，豆腐，蘑菇"),
         dish("scheduled", "鸡蛋"),
         dish("unknown", null),
+        dish("鸡蛋", null),
+        dish("pantry", "盐"),
+        dish("out", "豆腐，盐"),
         dish("missing", "豆腐，蘑菇，牛肉"),
       ],
       [
         { canonicalName: "菠菜", status: "low", boughtAt: "2026-11-20" },
         { canonicalName: "鸡蛋", status: "in_stock", boughtAt: null },
+        { canonicalName: "豆腐", status: "out", boughtAt: null },
       ],
       week.weekStart,
       {
@@ -63,12 +67,12 @@ describe("weekly recommendation pool", () => {
   it("reserves one place for the other category when both sides are available", () => {
     const pool = recommendationPool(
       [
-        dish("甲", "盐", "猪"),
-        dish("乙", "盐", "鸭肉"),
-        dish("丙", "盐", "海鲜"),
-        dish("丁", "鸡蛋", "蛋制品"),
+        dish("甲", "鸡蛋", "猪"),
+        dish("乙", "鸡蛋", "鸭肉"),
+        dish("丙", "鸡蛋", "海鲜"),
+        dish("丁", "鸡蛋，豆腐", "蛋制品"),
       ],
-      [],
+      [{ canonicalName: "鸡蛋", status: "in_stock", boughtAt: null }],
       week.weekStart,
       week,
     );
@@ -121,18 +125,24 @@ describe("weekly menu swaps", () => {
     let state = start;
     for (const replacement of ["4", "5", "6", "7", "8", "0"]) {
       const next = swapOne(pool, state, 0);
+      expect(next).not.toBeNull();
+      if (!next) throw new Error("Expected a replacement");
       expect(ids(next.batch)).toEqual([replacement, "1", "2", "3"]);
       state = { batch: next.batch, seenIds: new Set(next.seenIds) };
     }
   });
 
   it("rotates whole batches through unseen dishes and wraps deterministically", () => {
-    const next = swapBatch(pool, start, 4);
+    const next = swapBatch(pool, start, 4)!;
     expect(ids(next.batch)).toEqual(["4", "5", "6", "7"]);
-    const wrapped = swapBatch(pool, next, 4);
+    const wrapped = swapBatch(pool, next, 4)!;
     expect(ids(wrapped.batch)).toEqual(["8", "0", "1", "2"]);
-    expect(ids(swapBatch(pool, next, 4).batch)).toEqual(ids(wrapped.batch));
+    expect(ids(swapBatch(pool, next, 4)!.batch)).toEqual(ids(wrapped.batch));
     expect(wrapped.seenIds).toEqual(new Set(["8", "0", "1", "2"]));
+  });
+
+  it("leaves slots empty when only one dish outside the current batch is eligible", () => {
+    expect(ids(swapBatch(pool.slice(0, 5), start, 4)!.batch)).toEqual(["4"]);
   });
 
   it("defines swaps for empty, singleton and undersized pools", () => {
@@ -142,10 +152,9 @@ describe("weekly menu swaps", () => {
         batch: chooseBatch(small, 4),
         seenIds: new Set(ids(small)),
       };
-      expect(swapOne(small, state, 0)).toEqual(state);
-      expect(ids(swapBatch(small, state, 4).batch)).toEqual(
-        size === 2 ? ["1", "0"] : ids(small),
-      );
+      expect(state.batch).toHaveLength(size);
+      expect(swapOne(small, state, 0)).toBeNull();
+      expect(swapBatch(small, state, 4)).toBeNull();
     }
   });
 });

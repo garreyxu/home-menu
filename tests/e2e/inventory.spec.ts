@@ -68,18 +68,24 @@ test.describe("fridge inventory", () => {
       const item = inventoryDetails(page, spinach);
       const chip = inventoryChip(page, spinach);
       for (const name of [spinach, pantry]) {
-        await add.getByLabel("食材名称").fill(name);
-        await add.getByLabel("库存状态").selectOption("in_stock");
-        if (name === spinach)
-          await add.getByLabel("食用方式").selectOption("leftover");
-        await add.getByLabel("购买日期").fill("2020-01-01");
-        await add.getByLabel("备注").fill("放在上层");
+        await add.getByLabel("名称", { exact: true }).fill(name);
+        await add.getByLabel("日期", { exact: true }).fill("2020-01-01");
         await submit(page, () =>
           add.getByRole("button", { name: "＋添加" }).click(),
         );
         const added = inventoryDetails(page, name);
         await inventoryChip(page, name).click();
-        await expect(added).toContainText("放在上层");
+        await expect(added).toContainText("需烹饪");
+        await expect(
+          added.getByRole("button", { name: "有", exact: true }),
+        ).toBeDisabled();
+        if (name === spinach) {
+          await added.getByText("编辑", { exact: true }).click();
+          await added.getByLabel("食用方式").selectOption("leftover");
+          await submit(page, () =>
+            added.getByRole("button", { name: "保存" }).click(),
+          );
+        }
         await added.getByRole("button", { name: "关闭" }).click();
       }
 
@@ -97,7 +103,7 @@ test.describe("fridge inventory", () => {
       await page.keyboard.press("Escape");
       await expect(ready.getByText(pantry, { exact: true })).toHaveCount(0);
 
-      await add.getByLabel("食材名称").fill(`  ${spinach}  `);
+      await add.getByLabel("名称", { exact: true }).fill(`  ${spinach}  `);
       await submit(page, () =>
         add.getByRole("button", { name: "＋添加" }).click(),
       );
@@ -175,15 +181,33 @@ test.describe("fridge inventory", () => {
         [out, "out", "2026-11-29"],
         [fresh, "in_stock", ""],
       ]) {
-        await add.getByLabel("食材名称").fill(name);
-        await add.getByLabel("库存状态").selectOption(status);
-        await add.getByLabel("购买日期").fill(boughtAt);
-        await add.getByLabel("食用方式").selectOption("leftover");
-        await add.getByLabel("备注").fill("放在上层");
+        await add.getByLabel("名称", { exact: true }).fill(name);
+        await add.getByLabel("日期", { exact: true }).fill(boughtAt);
         await submit(page, () =>
           add.getByRole("button", { name: "＋添加" }).click(),
         );
-        await expect(add.getByLabel("食材名称")).toHaveValue("");
+        await expect(add.getByLabel("名称", { exact: true })).toHaveValue("");
+        await inventoryChip(page, name).click();
+        const details = inventoryDetails(page, name);
+        await details.getByText("编辑", { exact: true }).click();
+        await details.getByLabel("食用方式").selectOption("leftover");
+        await details.getByLabel("备注").fill("放在上层");
+        await submit(page, () =>
+          details.getByRole("button", { name: "保存" }).click(),
+        );
+        if (status !== "in_stock") {
+          await submit(page, () =>
+            details
+              .getByRole("button", {
+                name: status === "low" ? "快没了" : "没了",
+                exact: true,
+              })
+              .click(),
+          );
+        }
+        if (status !== "out")
+          await details.getByRole("button", { name: "关闭" }).click();
+        await expect(details).toHaveCount(0);
       }
       await fallback.click();
 

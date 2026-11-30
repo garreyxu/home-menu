@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 import {
   addInventoryItem,
   changeInventoryStatus,
@@ -16,6 +16,7 @@ import {
   MAX_INVENTORY_NAME,
   MAX_INVENTORY_NOTE,
 } from "@/lib/inventory";
+import { useInventorySpeech } from "./use-inventory-speech";
 import type { InventoryItem } from "@/server/inventory";
 
 export const fieldClass =
@@ -70,8 +71,16 @@ export function AddInventoryForm({ today }: { today: string }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
 
+  const nameId = useId();
+  const name = useRef<HTMLInputElement>(null);
+  const speech = useInventorySpeech((transcript) => {
+    if (name.current)
+      name.current.value = transcript.slice(0, MAX_INVENTORY_NAME);
+  });
+
   function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    speech.stop();
     const form = event.currentTarget;
     const data = new FormData(form);
     setError("");
@@ -90,28 +99,55 @@ export function AddInventoryForm({ today }: { today: string }) {
     >
       <fieldset
         disabled={pending}
-        className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,2fr)_auto]"
+        className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]"
       >
+        <div className="min-w-0 space-y-1">
+          <label className={labelClass} htmlFor={nameId}>
+            名称
+          </label>
+          <div className="relative">
+            <input
+              ref={name}
+              id={nameId}
+              className={`${fieldClass}${speech.supported ? " pr-12" : ""}`}
+              name="name"
+              maxLength={MAX_INVENTORY_NAME}
+              required
+            />
+            {speech.supported && (
+              <button
+                className="focus-ring absolute inset-y-0 right-0 grid w-11 cursor-pointer place-items-center rounded-sm text-ai aria-pressed:bg-paper-shade aria-pressed:text-shu"
+                type="button"
+                aria-label={speech.listening ? "停止语音输入" : "语音输入"}
+                aria-pressed={speech.listening}
+                onClick={speech.toggle}
+              >
+                <svg
+                  aria-hidden="true"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                >
+                  <rect x="9" y="2" width="6" height="12" rx="3" />
+                  <path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-3 0h6" />
+                </svg>
+              </button>
+            )}
+          </div>
+        </div>
         <label className={labelClass}>
-          <span>食材名称</span>
+          <span>日期</span>
           <input
             className={fieldClass}
-            name="name"
-            maxLength={MAX_INVENTORY_NAME}
-            required
+            type="date"
+            name="boughtAt"
+            defaultValue={today}
           />
         </label>
-        <label className={labelClass}>
-          <span>库存状态</span>
-          <select className={fieldClass} name="status" defaultValue="in_stock">
-            {INVENTORY_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {INVENTORY_STATUS_LABELS[status]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <InventoryDetailsFields boughtAt={today} />
         <StampButton
           type="submit"
           disabled={pending}
@@ -120,9 +156,9 @@ export function AddInventoryForm({ today }: { today: string }) {
           ＋添加
         </StampButton>
       </fieldset>
-      {error && (
+      {(error || speech.error) && (
         <p role="alert" className="mt-2 text-sm text-shu">
-          {error}
+          {error || speech.error}
         </p>
       )}
     </form>

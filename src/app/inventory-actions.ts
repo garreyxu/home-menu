@@ -21,6 +21,7 @@ import {
   normalizeIntakeRawText,
   type IntakeRow,
 } from "@/lib/inventory-intake";
+import { ingredientGroup } from "@/lib/ingredient-groups";
 import { MenuInputError } from "@/server/week";
 
 async function mutate(write: () => Promise<void>) {
@@ -53,14 +54,15 @@ export async function addInventoryItem(form: FormData) {
   return mutate(async () => {
     const item = parseInventoryItem({
       name: form.get("name"),
-      status: form.get("status"),
+      status: "in_stock",
       boughtAt: form.get("boughtAt") ?? undefined,
-      note: form.get("note"),
+      note: "",
     });
     if (
       !(await insertInventoryItem({
         ...item,
-        eatType: parseInventoryEatType(form.get("eatType")),
+        eatType: "cook",
+        category: ingredientGroup(item.canonicalName),
       }))
     )
       throw new MenuInputError("库存里已经有同名食材。");

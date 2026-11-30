@@ -54,9 +54,8 @@ test.describe("fridge recommendations", () => {
       const fallback = page.getByText("手动补充（兜底）", { exact: true });
       await fallback.click();
       const add = page.getByRole("form", { name: "添加食材" });
-      await add.getByLabel("食材名称").fill(spinach);
-      await add.getByLabel("库存状态").selectOption("in_stock");
-      await add.getByLabel("购买日期").fill("2020-01-01");
+      await add.getByLabel("名称", { exact: true }).fill(spinach);
+      await add.getByLabel("日期", { exact: true }).fill("2020-01-01");
       await add.getByRole("button", { name: "＋添加" }).click();
       await expect(fixtureChip).toBeVisible();
 
@@ -96,8 +95,7 @@ test.describe("fridge recommendations", () => {
       if (!(await add.isVisible())) await fallback.click();
 
       // Keep the recommendation list active even after the spinach is removed.
-      await add.getByLabel("食材名称").fill(names[1]);
-      await add.getByLabel("库存状态").selectOption("in_stock");
+      await add.getByLabel("名称", { exact: true }).fill(names[1]);
       await add.getByRole("button", { name: "＋添加" }).click();
       await expect(inventoryChip(page, names[1])).toBeVisible();
 

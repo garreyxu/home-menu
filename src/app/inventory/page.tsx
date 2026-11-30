@@ -20,12 +20,11 @@ import {
   isReadyToEat,
 } from "@/lib/inventory";
 import { siteName } from "@/lib/site";
-import { listIngredientAliases, listInventory } from "@/server/inventory";
+import { listInventory } from "@/server/inventory";
 import { pacificDateIso } from "@/server/week";
 import { e2eEnabled } from "@/lib/e2e-guard";
 import { inventoryNotionConfigured } from "@/server/notion/config";
 import { InventorySyncControl } from "./inventory-sync-control";
-import { InventoryIntake } from "./inventory-intake";
 import { AddInventoryForm } from "./inventory-forms";
 import { InventoryChips, UsedUpInventory } from "./inventory-chips";
 
@@ -40,16 +39,14 @@ export default async function InventoryPage({
   searchParams,
 }: PageProps<"/inventory">) {
   await requireSession();
-  const [items, aliases] = await Promise.all([
-    listInventory(),
-    listIngredientAliases(),
-  ]);
+  const items = await listInventory();
   const today = pacificDateIso(new Date());
   const hasStock = items.some(isInStock);
   const weekParam = firstQueryValue((await searchParams).week);
-  const [catalog, week] = hasStock
-    ? await Promise.all([listInventoryDishes(), loadWeekMenu(weekParam)])
-    : [[], null];
+  const [catalog, week] = await Promise.all([
+    hasStock ? listInventoryDishes() : [],
+    loadWeekMenu(weekParam),
+  ]);
   const matches = rankCookable(catalog, items, today);
   const ready = items.filter(isReadyToEat).sort(compareInventoryNames);
   const { groups, out } = groupInventory(items);
@@ -128,28 +125,22 @@ export default async function InventoryPage({
             日常录入请用 Grok Bot 库存助手写入 Notion 库存库，再点「从 Notion
             同步库存」。
           </p>
-          <InventoryIntake
-            aliases={aliases}
-            canonicalNames={items.map((item) => item.canonicalName)}
-          />
           <AddInventoryForm today={today} />
           {out.length > 0 && <UsedUpInventory items={out} today={today} />}
         </details>
 
-        {week && (
-          <WeeklyRecommendations
-            key={week.weekStart}
-            pool={recommendationPool(
-              e2eEnabled(process.env)
-                ? weeklyRecommendationCatalog(catalog, week.weekStart)
-                : catalog,
-              items,
-              today,
-              week,
-            )}
-            week={week}
-          />
-        )}
+        <WeeklyRecommendations
+          key={week.weekStart}
+          pool={recommendationPool(
+            e2eEnabled(process.env)
+              ? weeklyRecommendationCatalog(catalog, week.weekStart)
+              : catalog,
+            items,
+            today,
+            week,
+          )}
+          week={week}
+        />
         <section
           id="inventory-recommendations"
           aria-labelledby="inventory-recommendations-heading"
@@ -161,7 +152,7 @@ export default async function InventoryPage({
           >
             需要烹饪的推荐菜
           </h3>
-          {week && matches.length > 0 ? (
+          {matches.length > 0 ? (
             <InventoryRecommendations matches={matches} week={week} />
           ) : (
             <p className="text-sm text-sumi-soft">

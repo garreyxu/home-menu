@@ -33,10 +33,20 @@ test("shopping sinks stock and purchased items, and resets weekly overrides", as
       [spinach, "in_stock"],
       [egg, "low"],
     ]) {
-      await add.getByLabel("食材名称").fill(name);
-      await add.getByLabel("库存状态").selectOption(status);
+      await add.getByLabel("名称", { exact: true }).fill(name);
       await add.getByRole("button", { name: "＋添加" }).click();
       await expect(inventoryChip(page, name)).toBeVisible();
+      if (status === "low") {
+        await inventoryChip(page, name).click();
+        const details = inventoryDetails(page, name);
+        await details
+          .getByRole("button", { name: "快没了", exact: true })
+          .click();
+        await expect(
+          inventoryChip(page, name).locator("[data-low-stock]"),
+        ).toBeVisible();
+        await details.getByRole("button", { name: "关闭" }).click();
+      }
     }
 
     await page.goto(`/?week=${week}`);

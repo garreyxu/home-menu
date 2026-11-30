@@ -65,9 +65,8 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
     await page.goto(`/inventory?week=${week}`);
     await page.getByText("手动补充（兜底）", { exact: true }).click();
     const form = page.getByRole("form", { name: "添加食材" });
-    await form.getByLabel("食材名称").fill(stock);
-    await form.getByLabel("库存状态").selectOption("low");
-    await form.getByLabel("购买日期").fill("2020-01-01");
+    await form.getByLabel("名称", { exact: true }).fill(stock);
+    await form.getByLabel("日期", { exact: true }).fill("2020-01-01");
     await form.getByRole("button", { name: "＋添加" }).click();
     await chip.click();
     await expect(details.getByText("该先用", { exact: true })).toBeVisible();
@@ -79,20 +78,6 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
     );
     await expect(cards).toHaveCount(4);
 
-    // Shared stock can rank other dishes ahead of the seeded recipes.
-    const candidateCount = await page
-      .getByRole("region", { name: "现在能做啥" })
-      .getByRole("listitem")
-      .count();
-    for (
-      let i = 0;
-      i < candidateCount && !(await spinachCard.isVisible());
-      i++
-    ) {
-      const before = await headings.allTextContents();
-      await swapBatch.click();
-      await expect(headings).not.toHaveText(before);
-    }
     await expect(spinachCard).toBeVisible();
 
     for (const viewport of [
@@ -129,9 +114,7 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
     await swapBatch.click();
     await expect(headings.first()).not.toHaveText(singleSwap[0]);
     const rotated = await headings.allTextContents();
-    expect(rotated.every((name, index) => name !== singleSwap[index])).toBe(
-      true,
-    );
+    expect(rotated.every((name) => !singleSwap.includes(name))).toBe(true);
 
     await persistMenuAction(page, () =>
       cards.first().getByRole("button", { name: "加入周菜单" }).click(),
@@ -182,5 +165,62 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
         ).toBe(200);
       }
     }
+  }
+});
+
+test("leaves recommendations empty when stock runs out and reports unavailable swaps", async ({
+  page,
+  world,
+  dataRequest,
+}) => {
+  const week = world.weeks[0];
+  const stock = `菠菜 [e2e:${world.runId}:${randomBytes(8).toString("hex")}]`;
+  const names = [stock];
+  const region = page.getByRole("region", { name: "周菜单推荐", exact: true });
+  const short = "库存里能做的就这些了，补点食材再来";
+
+  try {
+    expect(
+      (
+        await dataAction(dataRequest, "seed-weekly-recommendations", {
+          week,
+          names,
+          short: true,
+        })
+      ).status(),
+    ).toBe(200);
+    await login(page, credentials!.username, credentials!.password);
+    await page.goto(`/inventory?week=${week}`);
+    await expect(region).toHaveText(short);
+    await page.getByText("手动补充（兜底）", { exact: true }).click();
+    const form = page.getByRole("form", { name: "添加食材" });
+    await form.getByLabel("名称", { exact: true }).fill(stock);
+    await form.getByRole("button", { name: "＋添加" }).click();
+
+    const cards = region.getByRole("listitem");
+    await expect(cards.getByRole("heading")).toHaveText([`推荐1 ${stock}`]);
+    await expect(region.getByText(short, { exact: true })).toBeVisible();
+    for (const action of ["换一道", "换一批"]) {
+      await region.getByRole("button", { name: action }).click();
+      await expect(region.getByRole("status")).toHaveText(
+        "没有别的能用库存做的菜了",
+      );
+      await expect(cards.getByRole("heading")).toHaveText([`推荐1 ${stock}`]);
+    }
+    await inventoryChip(page, stock).click();
+    await inventoryDetails(page, stock)
+      .getByRole("button", { name: "没了", exact: true })
+      .click();
+    await expect(cards).toHaveCount(0);
+    await expect(region).toHaveText(short);
+  } finally {
+    expect(
+      (
+        await dataAction(dataRequest, "cleanup-weekly-recommendations", {
+          week,
+          names,
+        })
+      ).status(),
+    ).toBe(200);
   }
 });
