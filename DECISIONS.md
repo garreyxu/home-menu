@@ -1,3 +1,7 @@
+# Preview end-to-end tests
+
+Preview E2E runs the authentication smoke test by default and skips docs-only PRs to reduce Vercel CDN requests. The full Playwright suite runs against a local server in `.github/workflows/ci.yml`. Use the manual `full_suite` input to run the full suite and capture screenshots against a preview.
+
 # Fridge inventory recommendations
 
 - Matching reads the active catalog’s synced 「需要食材」 field. It uses the same comma separators as the shopping list. Optional entries never contribute to missing counts. Stocked optional entries and stocked alternatives can contribute to 「该先用」.
