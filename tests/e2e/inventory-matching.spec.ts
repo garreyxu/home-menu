@@ -26,7 +26,7 @@ async function checkOverflow(page: Page) {
           message: `horizontal overflow at ${viewport.width} on ${page.url()}`,
         },
       )
-      .toBeLessThanOrEqual(1);
+      .toBeLessThanOrEqual(0);
   }
 }
 
@@ -104,11 +104,9 @@ test.describe("fridge recommendations", () => {
         .getByRole("button", { name: "删除" })
         .click();
       await expect(fixtureChip).toHaveCount(0);
+      await expect(stirFry).toHaveCount(0);
       await expect(
-        stirFry.getByText("差 1–2 样", { exact: true }),
-      ).toBeVisible();
-      await expect(
-        stirFry.getByText(`还缺 ${spinach}`, { exact: true }),
+        almost.getByText(`还缺 ${spinach}`, { exact: true }),
       ).toBeVisible();
     } finally {
       const cleanup = await dataAction(

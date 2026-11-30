@@ -1,4 +1,4 @@
-import { rankCookable } from "./inventory-matching";
+import { rankStockedRecommendations } from "./inventory-matching";
 import type { WeekMenuView } from "./menu-slots";
 
 type CatalogDish = {
@@ -16,6 +16,8 @@ export type Recommendation = {
   missingCount: number;
   expiringUsed: string[];
 };
+
+export const shortOnStock = "库存里能做的就这些了，补点食材再来";
 
 const meatCategory = /^(猪|牛|鸡|羊|鸭|鹅|鱼|虾|蟹|海鲜)/;
 
@@ -37,31 +39,26 @@ export function recommendationSize(week: WeekMenuView) {
 
 export function recommendationPool(
   catalog: readonly CatalogDish[],
-  inventory: Parameters<typeof rankCookable>[1],
+  inventory: Parameters<typeof rankStockedRecommendations>[1],
   today: string,
   week: WeekMenuView,
 ) {
   return excludeScheduled(
-    rankCookable(catalog, inventory, today)
-      .filter(
-        ({ dish, stockedCount }) =>
-          dish.ingredients?.trim() && stockedCount > 0,
-      )
-      .map(
-        ({
-          dish,
-          stockedCount,
-          missingIngredients,
-          expiringUsed,
-        }): Recommendation => ({
-          id: dish.id,
-          name: dish.name,
-          meat: meatCategory.test(dish.categoryName.trim()),
-          stockedCount,
-          missingCount: missingIngredients.length,
-          expiringUsed,
-        }),
-      ),
+    rankStockedRecommendations(catalog, inventory, today).map(
+      ({
+        dish,
+        stockedCount,
+        missingIngredients,
+        expiringUsed,
+      }): Recommendation => ({
+        id: dish.id,
+        name: dish.name,
+        meat: meatCategory.test(dish.categoryName.trim()),
+        stockedCount,
+        missingCount: missingIngredients.length,
+        expiringUsed,
+      }),
+    ),
     week,
   );
 }

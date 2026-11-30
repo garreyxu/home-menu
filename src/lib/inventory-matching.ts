@@ -111,3 +111,13 @@ export function rankCookable<T extends MatchableDish>(
         a.dish.name.localeCompare(b.dish.name, "zh-CN"),
     );
 }
+
+export function rankStockedRecommendations<T extends MatchableDish>(
+  dishes: readonly T[],
+  inventory: readonly StockItem[],
+  today: string,
+) {
+  return rankCookable(dishes, inventory, today).filter(
+    ({ dish, stockedCount }) => dish.ingredients?.trim() && stockedCount > 0,
+  );
+}

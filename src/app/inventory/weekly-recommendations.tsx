@@ -7,14 +7,13 @@ import {
   chooseBatch,
   openMainMeals,
   recommendationSize,
+  shortOnStock,
   swapBatch,
   swapOne,
   type Recommendation,
   type SwapState,
 } from "@/lib/menu-recommendations";
 import type { WeekMenuView } from "@/lib/menu-slots";
-
-const shortOnStock = "库存里能做的就这些了，补点食材再来";
 
 export function WeeklyRecommendations({
   pool,

@@ -177,6 +177,8 @@ test("leaves recommendations empty when stock runs out and reports unavailable s
   const stock = `菠菜 [e2e:${world.runId}:${randomBytes(8).toString("hex")}]`;
   const names = [stock];
   const region = page.getByRole("region", { name: "周菜单推荐", exact: true });
+  const cooking = page.getByRole("region", { name: "需要烹饪的推荐菜" });
+  const cookingCards = cooking.getByRole("listitem");
   const short = "库存里能做的就这些了，补点食材再来";
 
   try {
@@ -199,6 +201,10 @@ test("leaves recommendations empty when stock runs out and reports unavailable s
 
     const cards = region.getByRole("listitem");
     await expect(cards.getByRole("heading")).toHaveText([`推荐1 ${stock}`]);
+    await expect(cookingCards.getByRole("heading")).toHaveText([
+      `推荐1 ${stock}`,
+    ]);
+    await expect(cooking.getByText(short, { exact: true })).toBeVisible();
     await expect(region.getByText(short, { exact: true })).toBeVisible();
     for (const action of ["换一道", "换一批"]) {
       await region.getByRole("button", { name: action }).click();
@@ -212,6 +218,8 @@ test("leaves recommendations empty when stock runs out and reports unavailable s
       .getByRole("button", { name: "没了", exact: true })
       .click();
     await expect(cards).toHaveCount(0);
+    await expect(cookingCards).toHaveCount(0);
+    await expect(cooking.getByText(short, { exact: true })).toBeVisible();
     await expect(region).toHaveText(short);
   } finally {
     expect(

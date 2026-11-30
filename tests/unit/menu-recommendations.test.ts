@@ -8,6 +8,7 @@ import {
   swapOne,
   type Recommendation,
 } from "@/lib/menu-recommendations";
+import { rankStockedRecommendations } from "@/lib/inventory-matching";
 import type { WeekMenuView } from "@/lib/menu-slots";
 
 const week: WeekMenuView = { weekStart: "2026-11-29", items: [] };
@@ -20,45 +21,48 @@ const dish = (
 
 describe("weekly recommendation pool", () => {
   it("ranks use-first ahead of match tiers and excludes scheduled and ineligible dishes", () => {
-    const pool = recommendationPool(
-      [
-        dish("two", "鸡蛋，豆腐，蘑菇"),
-        dish("one", "鸡蛋，豆腐"),
-        dish("ready", "鸡蛋，盐"),
-        dish("old", "菠菜，豆腐，蘑菇"),
-        dish("scheduled", "鸡蛋"),
-        dish("unknown", null),
-        dish("鸡蛋", null),
-        dish("pantry", "盐"),
-        dish("out", "豆腐，盐"),
-        dish("missing", "豆腐，蘑菇，牛肉"),
+    const catalog = [
+      dish("two", "鸡蛋，豆腐，蘑菇"),
+      dish("one", "鸡蛋，豆腐"),
+      dish("ready", "鸡蛋，盐"),
+      dish("old", "菠菜，豆腐，蘑菇"),
+      dish("scheduled", "鸡蛋"),
+      dish("unknown", null),
+      dish("鸡蛋", null),
+      dish("pantry", "盐"),
+      dish("out", "豆腐，盐"),
+      dish("missing", "豆腐，蘑菇，牛肉"),
+    ];
+    const inventory = [
+      { canonicalName: "菠菜", status: "low", boughtAt: "2026-11-20" },
+      { canonicalName: "鸡蛋", status: "in_stock", boughtAt: null },
+      { canonicalName: "豆腐", status: "out", boughtAt: null },
+    ] as const;
+
+    expect(
+      rankStockedRecommendations(catalog, inventory, week.weekStart).map(
+        ({ dish }) => dish.id,
+      ),
+    ).toEqual(["old", "ready", "scheduled", "one", "two"]);
+    const pool = recommendationPool(catalog, inventory, week.weekStart, {
+      ...week,
+      items: [
+        {
+          id: "1",
+          dishId: "scheduled",
+          dishName: "scheduled",
+          meal: "breakfast",
+          dayOfWeek: 0,
+        },
+        {
+          id: "2",
+          dishId: null,
+          dishName: "ready",
+          meal: "lunch",
+          dayOfWeek: 0,
+        },
       ],
-      [
-        { canonicalName: "菠菜", status: "low", boughtAt: "2026-11-20" },
-        { canonicalName: "鸡蛋", status: "in_stock", boughtAt: null },
-        { canonicalName: "豆腐", status: "out", boughtAt: null },
-      ],
-      week.weekStart,
-      {
-        ...week,
-        items: [
-          {
-            id: "1",
-            dishId: "scheduled",
-            dishName: "scheduled",
-            meal: "breakfast",
-            dayOfWeek: 0,
-          },
-          {
-            id: "2",
-            dishId: null,
-            dishName: "ready",
-            meal: "lunch",
-            dayOfWeek: 0,
-          },
-        ],
-      },
-    );
+    });
     expect(ids(pool)).toEqual(["old", "ready", "one", "two"]);
     expect(pool[0]).toMatchObject({ expiringUsed: ["菠菜"], missingCount: 2 });
     expect(pool[1].stockedCount).toBe(1);

@@ -3,14 +3,21 @@ import { EmptyMenu } from "@/components/empty-menu";
 import { SceneHeader } from "@/components/scene-header";
 import { StampButton } from "@/components/stamp-button";
 import { requireSession } from "@/lib/auth/require-session";
-import { isInStock, rankCookable } from "@/lib/inventory-matching";
+import {
+  isInStock,
+  rankStockedRecommendations,
+} from "@/lib/inventory-matching";
 import {
   listInventoryDishes,
   weeklyRecommendationCatalog,
 } from "@/server/inventory-catalog";
 import { loadWeekMenu } from "@/server/week-menu";
 import { firstQueryValue } from "@/lib/category-filter";
-import { recommendationPool } from "@/lib/menu-recommendations";
+import {
+  recommendationPool,
+  recommendationSize,
+  shortOnStock,
+} from "@/lib/menu-recommendations";
 import { WeeklyRecommendations } from "./weekly-recommendations";
 import { InventoryRecommendations } from "./inventory-recommendations";
 import {
@@ -47,7 +54,14 @@ export default async function InventoryPage({
     hasStock ? listInventoryDishes() : [],
     loadWeekMenu(weekParam),
   ]);
-  const matches = rankCookable(catalog, items, today);
+  const recommendationCatalog = e2eEnabled(process.env)
+    ? weeklyRecommendationCatalog(catalog, week.weekStart)
+    : catalog;
+  const matches = rankStockedRecommendations(
+    recommendationCatalog,
+    items,
+    today,
+  );
   const ready = items.filter(isReadyToEat).sort(compareInventoryNames);
   const { groups, out } = groupInventory(items);
 
@@ -131,14 +145,7 @@ export default async function InventoryPage({
 
         <WeeklyRecommendations
           key={week.weekStart}
-          pool={recommendationPool(
-            e2eEnabled(process.env)
-              ? weeklyRecommendationCatalog(catalog, week.weekStart)
-              : catalog,
-            items,
-            today,
-            week,
-          )}
+          pool={recommendationPool(recommendationCatalog, items, today, week)}
           week={week}
         />
         <section
@@ -152,14 +159,11 @@ export default async function InventoryPage({
           >
             需要烹饪的推荐菜
           </h3>
-          {matches.length > 0 ? (
+          {matches.length > 0 && (
             <InventoryRecommendations matches={matches} week={week} />
-          ) : (
-            <p className="text-sm text-sumi-soft">
-              {hasStock
-                ? "暂时没有能做或只差一两样的菜。"
-                : "记上手头还有的食材，就能按库存找菜。"}
-            </p>
+          )}
+          {matches.length < recommendationSize(week) && (
+            <p className="text-sm text-sumi-soft">{shortOnStock}</p>
           )}
         </section>
       </main>

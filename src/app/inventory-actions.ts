@@ -13,14 +13,7 @@ import {
   insertInventoryItem,
   removeInventoryItem,
   updateInventoryItem,
-  upsertConfirmedInventory,
 } from "@/server/inventory";
-import {
-  isIntakeName,
-  MAX_REVIEW_ROWS,
-  normalizeIntakeRawText,
-  type IntakeRow,
-} from "@/lib/inventory-intake";
 import { ingredientGroup } from "@/lib/ingredient-groups";
 import { MenuInputError } from "@/server/week";
 
@@ -94,28 +87,5 @@ export async function editInventoryItem(id: string, form: FormData) {
 export async function deleteInventoryItem(id: string) {
   return mutate(async () => {
     await removeInventoryItem(parseItemId(id));
-  });
-}
-
-export async function confirmInventoryIntake(rows: IntakeRow[]) {
-  return mutate(async () => {
-    if (!Array.isArray(rows) || !rows.length || rows.length > MAX_REVIEW_ROWS)
-      throw new MenuInputError("请检查校对列表中的食材数量。");
-    const items = rows.map((row) => {
-      if (!isIntakeName(row?.rawText))
-        throw new MenuInputError("请填写有效的原始品名，最多 200 个字符。");
-      if (row.status !== "in_stock" && row.status !== "low")
-        throw new MenuInputError("请选择有效的库存状态。");
-      return {
-        ...parseInventoryItem({
-          name: row.canonicalName,
-          status: row.status,
-          boughtAt: row.boughtAt,
-          note: row.note,
-        }),
-        rawText: normalizeIntakeRawText(row.rawText),
-      };
-    });
-    await upsertConfirmedInventory(items);
   });
 }
