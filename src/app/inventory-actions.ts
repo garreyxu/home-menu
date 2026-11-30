@@ -14,7 +14,8 @@ import {
   removeInventoryItem,
   updateInventoryItem,
 } from "@/server/inventory";
-import { ingredientGroup } from "@/lib/ingredient-groups";
+import { classifyInventoryName } from "@/lib/inventory-categories";
+import { isLeftoverName } from "@/lib/inventory";
 import { MenuInputError } from "@/server/week";
 
 async function mutate(write: () => Promise<void>) {
@@ -54,8 +55,12 @@ export async function addInventoryItem(form: FormData) {
     if (
       !(await insertInventoryItem({
         ...item,
-        eatType: "cook",
-        category: ingredientGroup(item.canonicalName),
+        eatType: form.has("eatType")
+          ? parseInventoryEatType(form.get("eatType"))
+          : isLeftoverName(item.canonicalName)
+            ? "leftover"
+            : "cook",
+        category: classifyInventoryName(item.canonicalName),
       }))
     )
       throw new MenuInputError("库存里已经有同名食材。");

@@ -184,7 +184,9 @@ export async function POST(request: Request) {
     }
     if (action === "cleanup-inventory") {
       const { names } = body;
-      const scope = new RegExp(`^(菠菜|鸡精) \\(e2e:${runId}:[a-f0-9]{16}\\)$`);
+      const scope = new RegExp(
+        `^(菠菜|鸡精|牛肋排|虾|in-n-out leftover|苹果|牛奶|大米|酱油|未知食材) \\(e2e:${runId}:[a-f0-9]{16}\\)$`,
+      );
       if (
         !Array.isArray(names) ||
         names.length < 1 ||

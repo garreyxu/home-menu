@@ -118,7 +118,7 @@ describe("Notion inventory configuration and mapping", () => {
         page("  菠菜  ", randomUUID(), {
           状态: { type: "status", status: { name: statusLabel } },
           食用方式: { type: "select", select: { name: eatLabel } },
-          分类: { type: "rich_text", rich_text: [{ plain_text: "肉" }] },
+          分类: { type: "rich_text", rich_text: [{ plain_text: "肉蛋" }] },
           买入日期: {
             type: "date",
             date: { start: "2026-11-29T11:00:00.000-08:00" },
@@ -130,13 +130,13 @@ describe("Notion inventory configuration and mapping", () => {
       canonical_name: "菠菜",
       status,
       eat_type: eatType,
-      category: "肉",
+      category: "肉蛋",
       bought_at: "2026-11-29",
       note: "上层",
     });
   });
 
-  it("skips blank titles, caps names, and displays unrecognized categories under 其他", () => {
+  it("skips blank titles, caps names, and classifies names when category is missing or unrecognized", () => {
     expect(mapInventoryPage(page("   "))).toBeNull();
     expect(
       mapInventoryPage(page("菜".repeat(201)))?.canonical_name,
@@ -157,8 +157,8 @@ describe("Notion inventory configuration and mapping", () => {
         { canonicalName: "鸡蛋", category: "蔬菜菌菇", status: "low" },
       ]).groups.map(({ group, items }) => [group, items.length]),
     ).toEqual([
-      ["蔬菜菌菇", 1],
-      ["其他", 1],
+      ["蔬菜", 1],
+      ["肉蛋", 1],
     ]);
   });
 

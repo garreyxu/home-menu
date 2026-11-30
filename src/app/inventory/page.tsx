@@ -100,12 +100,19 @@ export default async function InventoryPage({
             (["leftover", "ready"] as const).map((type) => {
               const entries = ready.filter((item) => item.eatType === type);
               return entries.length ? (
-                <div key={type} className="space-y-1">
-                  <h4 className="text-xs font-bold text-sumi-soft">
+                <section
+                  key={type}
+                  aria-labelledby={`inventory-ready-${type}`}
+                  className="space-y-1"
+                >
+                  <h4
+                    id={`inventory-ready-${type}`}
+                    className="text-xs font-bold text-sumi-soft"
+                  >
                     {INVENTORY_EAT_TYPE_LABELS[type]}
                   </h4>
                   <InventoryChips items={entries} today={today} showUseFirst />
-                </div>
+                </section>
               ) : null;
             })
           ) : (

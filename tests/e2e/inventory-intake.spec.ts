@@ -16,7 +16,7 @@ async function openInventory(page: Page) {
 test.describe("fridge inventory intake", () => {
   test.skip(!credentials, "E2E_USERNAME and E2E_PASSWORD are not set");
 
-  test("fills the two-field add form through the microphone without submitting", async ({
+  test("fills the add form through the microphone without submitting", async ({
     page,
     world,
     dataRequest,
@@ -49,7 +49,9 @@ test.describe("fridge inventory intake", () => {
       const name = form.getByLabel("名称", { exact: true });
       const date = form.getByLabel("日期", { exact: true });
       const mic = form.getByRole("button", { name: "语音输入", exact: true });
-      await expect(form.locator("input, select, textarea")).toHaveCount(2);
+      const leftover = form.getByRole("checkbox", { name: "剩菜" });
+      await expect(form.locator("input, select, textarea")).toHaveCount(3);
+      await expect(leftover).not.toBeChecked();
       await expect(name).toHaveAttribute("required", "");
       await expect(date).toHaveAttribute("type", "date");
       await expect(date).toHaveValue(
@@ -89,6 +91,7 @@ test.describe("fridge inventory intake", () => {
         window.dispatchEvent(new Event("test-speech-result")),
       );
       await expect(name).toHaveValue(item);
+      await expect(leftover).not.toBeChecked();
       await expect(inventoryChip(page, item)).toHaveCount(0);
       await form.getByRole("button", { name: "＋添加" }).click();
       await expect(inventoryChip(page, item)).toBeVisible();

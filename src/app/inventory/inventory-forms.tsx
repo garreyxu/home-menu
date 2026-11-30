@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { useId, useState, useTransition, type FormEvent } from "react";
 import {
   addInventoryItem,
   changeInventoryStatus,
@@ -9,6 +9,7 @@ import {
 } from "@/app/inventory-actions";
 import { StampButton } from "@/components/stamp-button";
 import {
+  isLeftoverName,
   INVENTORY_EAT_TYPES,
   INVENTORY_EAT_TYPE_LABELS,
   INVENTORY_STATUSES,
@@ -72,10 +73,13 @@ export function AddInventoryForm({ today }: { today: string }) {
   const [error, setError] = useState("");
 
   const nameId = useId();
-  const name = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState("");
+  const [leftoverOverride, setLeftoverOverride] = useState<boolean | null>(
+    null,
+  );
+  const leftover = leftoverOverride ?? isLeftoverName(name);
   const speech = useInventorySpeech((transcript) => {
-    if (name.current)
-      name.current.value = transcript.slice(0, MAX_INVENTORY_NAME);
+    setName(transcript.slice(0, MAX_INVENTORY_NAME));
   });
 
   function add(event: FormEvent<HTMLFormElement>) {
@@ -83,11 +87,17 @@ export function AddInventoryForm({ today }: { today: string }) {
     speech.stop();
     const form = event.currentTarget;
     const data = new FormData(form);
+    if (leftoverOverride !== null) {
+      data.set("eatType", leftoverOverride ? "leftover" : "cook");
+    }
     setError("");
     startTransition(async () => {
       const result = await addInventoryItem(data);
-      if (result.ok) form.reset();
-      else setError(result.error);
+      if (result.ok) {
+        form.reset();
+        setName("");
+        setLeftoverOverride(null);
+      } else setError(result.error);
     });
   }
 
@@ -99,7 +109,7 @@ export function AddInventoryForm({ today }: { today: string }) {
     >
       <fieldset
         disabled={pending}
-        className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]"
+        className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto_auto]"
       >
         <div className="min-w-0 space-y-1">
           <label className={labelClass} htmlFor={nameId}>
@@ -107,7 +117,8 @@ export function AddInventoryForm({ today }: { today: string }) {
           </label>
           <div className="relative">
             <input
-              ref={name}
+              value={name}
+              onChange={(event) => setName(event.currentTarget.value)}
               id={nameId}
               className={`${fieldClass}${speech.supported ? " pr-12" : ""}`}
               name="name"
@@ -147,6 +158,17 @@ export function AddInventoryForm({ today }: { today: string }) {
             name="boughtAt"
             defaultValue={today}
           />
+        </label>
+        <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm font-medium text-sumi">
+          <input
+            className="focus-ring size-4 accent-ai"
+            type="checkbox"
+            checked={leftover}
+            onChange={(event) =>
+              setLeftoverOverride(event.currentTarget.checked)
+            }
+          />
+          剩菜
         </label>
         <StampButton
           type="submit"

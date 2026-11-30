@@ -1,4 +1,7 @@
-import { INGREDIENT_GROUPS } from "./ingredient-groups";
+import {
+  classifyInventoryName,
+  INVENTORY_CATEGORIES,
+} from "./inventory-categories";
 
 export const MAX_INVENTORY_NAME = 200;
 export const MAX_INVENTORY_NOTE = 500;
@@ -20,7 +23,11 @@ export const INVENTORY_EAT_TYPE_LABELS: Record<InventoryEatType, string> = {
 };
 
 export function inventoryCategory(category: string | null | undefined) {
-  return INGREDIENT_GROUPS.find((group) => group === category) ?? null;
+  return INVENTORY_CATEGORIES.find((group) => group === category) ?? null;
+}
+
+export function isLeftoverName(name: string): boolean {
+  return /剩|leftover/i.test(name);
 }
 
 export function isReadyToEat(item: {
@@ -49,7 +56,7 @@ export function groupInventory<
     category?: string | null;
   },
 >(items: readonly T[]) {
-  const groups = INGREDIENT_GROUPS.map((group) => ({
+  const groups = INVENTORY_CATEGORIES.map((group) => ({
     group,
     items: [] as (T & { lowStock: boolean })[],
   }));
@@ -59,8 +66,10 @@ export function groupInventory<
       out.push(item);
       continue;
     }
-    const category = inventoryCategory(item.category) ?? "其他";
-    groups[INGREDIENT_GROUPS.indexOf(category)].items.push({
+    const category =
+      inventoryCategory(item.category) ??
+      classifyInventoryName(item.canonicalName);
+    groups[INVENTORY_CATEGORIES.indexOf(category)].items.push({
       ...item,
       lowStock: item.status === "low",
     });

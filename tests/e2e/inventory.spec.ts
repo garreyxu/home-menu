@@ -162,6 +162,119 @@ test.describe("fridge inventory", () => {
     }
   });
 
+  test("groups inventory in Notion order and supports leftover overrides", async ({
+    page,
+    dataRequest,
+  }) => {
+    const viewports = [
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+      { width: 3440, height: 1440 },
+    ];
+    const categories = [
+      "蔬菜",
+      "肉蛋",
+      "海鲜",
+      "速食/熟食",
+      "水果/零食",
+      "奶制品",
+      "主食/干货",
+      "调料",
+      "其他",
+    ];
+    const names: string[] = [];
+
+    try {
+      await page.setViewportSize(viewports[0]);
+      await login(page, credentials!.username, credentials!.password);
+      await page.goto("/inventory");
+      await page.getByText("手动补充（兜底）", { exact: true }).click();
+      const add = page.getByRole("form", { name: "添加食材" });
+      const nameField = add.getByLabel("名称", { exact: true });
+      const toggle = add.getByRole("checkbox", { name: "剩菜" });
+      const stock = page.locator("#inventory-stock");
+      const leftovers = page
+        .getByRole("region", { name: "马上能吃" })
+        .getByRole("region", { name: "剩饭剩菜" });
+
+      async function addItem(name: string, leftover: boolean) {
+        await expect(toggle).toBeChecked({ checked: leftover });
+        names.push(name);
+        await submit(page, () =>
+          add.getByRole("button", { name: "＋添加" }).click(),
+        );
+        await expect(nameField).toHaveValue("");
+        await expect(toggle).not.toBeChecked();
+      }
+
+      const suffix = () =>
+        `(e2e:${process.env.E2E_RUN_ID}:${randomBytes(8).toString("hex")})`;
+      for (const base of [
+        "未知食材",
+        "酱油",
+        "大米",
+        "牛奶",
+        "苹果",
+        "虾",
+        "菠菜",
+      ]) {
+        const name = `${base} ${suffix()}`;
+        await nameField.fill(name);
+        await addItem(name, false);
+      }
+
+      for (const viewport of viewports) {
+        await page.setViewportSize(viewport);
+        const leftover = `in-n-out leftover ${suffix()}`;
+        await nameField.fill(leftover);
+        await addItem(leftover, true);
+        await expect(
+          leftovers.getByText(leftover, { exact: true }),
+        ).toBeVisible();
+
+        const ribs = `牛肋排 ${suffix()}`;
+        await nameField.fill(ribs);
+        await addItem(ribs, false);
+        await expect(
+          stock
+            .getByRole("region", { name: "肉蛋" })
+            .getByText(ribs, { exact: true }),
+        ).toBeVisible();
+
+        await expect(stock.getByRole("heading")).toHaveText(categories);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBeLessThanOrEqual(viewport.width);
+      }
+
+      const optedOut = `in-n-out leftover ${suffix()}`;
+      await nameField.fill(optedOut);
+      await toggle.uncheck();
+      await nameField.fill("牛肋排");
+      await nameField.fill(optedOut);
+      await addItem(optedOut, false);
+      await expect(stock.getByText(optedOut, { exact: true })).toBeVisible();
+      await expect(leftovers.getByText(optedOut, { exact: true })).toHaveCount(
+        0,
+      );
+
+      const optedIn = `牛肋排 ${suffix()}`;
+      await nameField.fill(optedIn);
+      await toggle.check();
+      await nameField.fill("in-n-out leftover");
+      await nameField.fill(optedIn);
+      await addItem(optedIn, true);
+      await expect(leftovers.getByText(optedIn, { exact: true })).toBeVisible();
+    } finally {
+      for (let index = 0; index < names.length; index += 2) {
+        const cleanup = await dataAction(dataRequest, "cleanup-inventory", {
+          names: names.slice(index, index + 2),
+        });
+        expect(cleanup.status(), "inventory cleanup status").toBe(200);
+      }
+    }
+  });
+
   test("shows compact stock and opens chip details at phone and desktop widths", async ({
     page,
     dataRequest,

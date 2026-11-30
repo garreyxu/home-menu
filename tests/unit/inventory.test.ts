@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { shouldUseFirst } from "@/lib/inventory-freshness";
-import { groupInventory } from "@/lib/inventory";
+import { classifyInventoryName } from "@/lib/inventory-categories";
+import { groupInventory, isLeftoverName } from "@/lib/inventory";
 import { parseInventoryItem } from "@/lib/inventory-input";
 
 const today = "2026-03-10";
@@ -43,11 +44,51 @@ describe("inventory freshness", () => {
   });
 });
 
+describe("inventory name classification", () => {
+  it.each([
+    ["牛肋排", "肉蛋"],
+    ["鸡胸肉", "肉蛋"],
+    ["青菜", "蔬菜"],
+    ["肉包", "速食/熟食"],
+    ["手抓饼", "速食/熟食"],
+    ["in-n-out leftover", "速食/熟食"],
+    ["CHICKEN", "肉蛋"],
+    ["Beef", "肉蛋"],
+    ["Chicken LEFTOVER", "速食/熟食"],
+    ["鸡蛋", "肉蛋"],
+    ["猪肉", "肉蛋"],
+    ["虾", "海鲜"],
+    ["鱼", "海鲜"],
+    ["牛奶", "奶制品"],
+    ["酸奶", "奶制品"],
+    ["苹果", "水果/零食"],
+    ["米", "主食/干货"],
+    ["面", "主食/干货"],
+    ["鸡蛋面", "主食/干货"],
+    ["酱油", "调料"],
+    ["番茄酱", "调料"],
+    ["未知食材", "其他"],
+  ])("classifies %s as %s", (name, category) => {
+    expect(classifyInventoryName(name)).toBe(category);
+  });
+
+  it.each([
+    ["剩饭", true],
+    ["昨晚剩的菜", true],
+    ["in-n-out leftover", true],
+    ["LEFTOVERS", true],
+    ["牛肋排", false],
+    ["", false],
+  ])("detects leftover names in %j as %s", (name, leftover) => {
+    expect(isLeftoverName(name)).toBe(leftover);
+  });
+});
+
 describe("inventory grouping", () => {
   it("uses category, sorts by name, puts uncategorized stock last and flags low stock", () => {
     const carrot = {
       canonicalName: "胡萝卜",
-      category: "蔬菜菌菇",
+      category: "蔬菜",
       status: "low",
     } as const;
     const cabbage = {
@@ -57,11 +98,11 @@ describe("inventory grouping", () => {
     } as const;
     const fish = {
       canonicalName: "鱼丸",
-      category: "肉",
+      category: "海鲜",
       status: "in_stock",
     } as const;
-    const spinach = {
-      canonicalName: "菠菜",
+    const unknown = {
+      canonicalName: "未知食材",
       category: null,
       status: "in_stock",
     } as const;
@@ -71,17 +112,17 @@ describe("inventory grouping", () => {
       status: "out",
     } as const;
 
-    expect(groupInventory([spinach, missing, carrot, fish, cabbage])).toEqual({
+    expect(groupInventory([unknown, missing, carrot, fish, cabbage])).toEqual({
       groups: [
-        { group: "肉", items: [{ ...fish, lowStock: false }] },
         {
-          group: "蔬菜菌菇",
+          group: "蔬菜",
           items: [
             { ...cabbage, lowStock: false },
             { ...carrot, lowStock: true },
           ],
         },
-        { group: "其他", items: [{ ...spinach, lowStock: false }] },
+        { group: "海鲜", items: [{ ...fish, lowStock: false }] },
+        { group: "其他", items: [{ ...unknown, lowStock: false }] },
       ],
       out: [missing],
     });
