@@ -17,25 +17,6 @@ export function localMatchingDishes() {
   >());
 }
 
-export async function writeMatchingFixtures(
-  runId: string,
-  names: string[],
-  seed: boolean,
-) {
-  const ids = [`e2e:${runId}:14`, `e2e:${runId}:15`];
-  const [spinach, egg] = names;
-  const fixtures = [
-    { notionPageId: ids[0], name: `炒${spinach}`, ingredients: spinach },
-    {
-      notionPageId: ids[1],
-      name: `汤 ${spinach}`,
-      ingredients: `${spinach}，${egg}`,
-    },
-  ];
-
-  await saveFixtures(fixtures, seed);
-}
-
 export function weeklyFixtureKey(week: string) {
   return week.replaceAll("-", "");
 }

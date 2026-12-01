@@ -3,23 +3,6 @@ import { EmptyMenu } from "@/components/empty-menu";
 import { SceneHeader } from "@/components/scene-header";
 import { StampButton } from "@/components/stamp-button";
 import { requireSession } from "@/lib/auth/require-session";
-import {
-  isInStock,
-  rankStockedRecommendations,
-} from "@/lib/inventory-matching";
-import {
-  listInventoryDishes,
-  weeklyRecommendationCatalog,
-} from "@/server/inventory-catalog";
-import { loadWeekMenu } from "@/server/week-menu";
-import { firstQueryValue } from "@/lib/category-filter";
-import {
-  recommendationPool,
-  recommendationSize,
-  shortOnStock,
-} from "@/lib/menu-recommendations";
-import { WeeklyRecommendations } from "./weekly-recommendations";
-import { InventoryRecommendations } from "./inventory-recommendations";
 import { groupInventoryForDisplay } from "@/lib/inventory";
 import { siteName } from "@/lib/site";
 import { listInventory } from "@/server/inventory";
@@ -37,26 +20,10 @@ export const metadata: Metadata = {
   description: "家里共用的食材库存。",
 };
 
-export default async function InventoryPage({
-  searchParams,
-}: PageProps<"/inventory">) {
+export default async function InventoryPage() {
   await requireSession();
   const items = await listInventory();
   const today = pacificDateIso(new Date());
-  const hasStock = items.some(isInStock);
-  const weekParam = firstQueryValue((await searchParams).week);
-  const [catalog, week] = await Promise.all([
-    hasStock ? listInventoryDishes() : [],
-    loadWeekMenu(weekParam),
-  ]);
-  const recommendationCatalog = e2eEnabled(process.env)
-    ? weeklyRecommendationCatalog(catalog, week.weekStart)
-    : catalog;
-  const matches = rankStockedRecommendations(
-    recommendationCatalog,
-    items,
-    today,
-  );
   const { ready, groups, out } = groupInventoryForDisplay(items);
 
   return (
@@ -141,30 +108,6 @@ export default async function InventoryPage({
           <AddInventoryForm today={today} />
           {out.length > 0 && <UsedUpInventory items={out} today={today} />}
         </details>
-
-        <WeeklyRecommendations
-          key={week.weekStart}
-          pool={recommendationPool(recommendationCatalog, items, today, week)}
-          week={week}
-        />
-        <section
-          id="inventory-recommendations"
-          aria-label="需要烹饪的推荐菜"
-          className="space-y-2"
-        >
-          {matches.length > 0 && (
-            <>
-              <h3 className="section-title font-brush text-sumi">
-                需要烹饪的推荐菜
-              </h3>
-              <InventoryRecommendations matches={matches} week={week} />
-            </>
-          )}
-          {(matches.length === 0 ||
-            matches.length < recommendationSize(week)) && (
-            <p className="text-sm text-sumi-soft">{shortOnStock}</p>
-          )}
-        </section>
       </main>
     </div>
   );

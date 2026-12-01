@@ -53,6 +53,7 @@ type PressTarget = {
 
 export function WeekBoard({
   recommendationsHref,
+  onRecommendationsClick,
   weekStart,
   currentWeekStart,
   todayIso,
@@ -78,6 +79,7 @@ export function WeekBoard({
   beginMoveRef?: MutableRefObject<((item: WeekMenuItemView) => void) | null>;
   interactive?: boolean;
   recommendationsHref?: string;
+  onRecommendationsClick?: () => void;
   selectingDish?: { id: string; name: string };
   onSelect?: (day: number, meal: Meal) => void;
   onCancel?: () => void;
@@ -290,6 +292,7 @@ export function WeekBoard({
         {recommendationsHref && (
           <Link
             href={recommendationsHref}
+            onClick={onRecommendationsClick}
             className="focus-ring ml-2 inline-flex min-h-11 items-center text-sm font-semibold text-ai hover:underline"
           >
             周菜单推荐

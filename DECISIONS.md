@@ -77,6 +77,10 @@ Preview E2E runs the authentication smoke test by default and skips docs-only PR
 
 - 马上能吃 items are shown only there; category groups exclude them; empty groups hidden.
 
+## 库存页与周菜单推荐（2026-12-01）
+
+- 库存页不再显示『需要烹饪的推荐菜』，推荐只留在菜单页的周菜单推荐；周菜单推荐仍要求至少一样库存食材。
+
 ## Kindle 墨水屏专用极简冰箱库存展示页（第二阶段探索）
 
 **已取消 (2026-11-30)**。Garrey 决定在 home-menu 网站内查看全部冰箱库存，取消 Kindle 专用页面及端点。
