@@ -1,7 +1,4 @@
-import {
-  writeMatchingFixtures,
-  writeWeeklyRecommendationFixtures,
-} from "@/server/e2e-inventory-matching";
+import { writeWeeklyRecommendationFixtures } from "@/server/e2e-inventory-matching";
 import {
   deleteIngredientAliases,
   removeInventoryItemsByName,
@@ -58,11 +55,7 @@ export async function POST(request: Request) {
               ? ["week"]
               : weeklyFixture
                 ? ["week", "names", "short"]
-                : [
-                      "cleanup-inventory",
-                      "seed-inventory-matching",
-                      "cleanup-inventory-matching",
-                    ].includes(action)
+                : action === "cleanup-inventory"
                   ? ["names"]
                   : []),
     ];
@@ -107,32 +100,6 @@ export async function POST(request: Request) {
     if (action === "seed-drink") return json(await seedDrinkE2E(runId));
     if (action === "cleanup-drink") {
       await cleanupDrinkE2E(runId);
-      return json({ ok: true });
-    }
-    if (
-      action === "seed-inventory-matching" ||
-      action === "cleanup-inventory-matching"
-    ) {
-      const { names } = body;
-      const suffix =
-        typeof names?.[0] === "string"
-          ? names[0].match(/[a-f0-9]{16}(?=\]$)/)?.[0]
-          : undefined;
-      if (
-        !suffix ||
-        !Array.isArray(names) ||
-        names.length !== 2 ||
-        names[0] !== `菠菜 [e2e:${runId}:${suffix}]` ||
-        names[1] !== `鸡蛋 [e2e:${runId}:${suffix}]`
-      ) {
-        throw new E2EInputError("Invalid inventory fixture names");
-      }
-      const seed = action === "seed-inventory-matching";
-      try {
-        await writeMatchingFixtures(runId, names, seed);
-      } finally {
-        if (!seed) await removeInventoryItemsByName(names);
-      }
       return json({ ok: true });
     }
     if (weeklyFixture) {

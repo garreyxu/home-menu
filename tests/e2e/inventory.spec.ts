@@ -58,7 +58,6 @@ test.describe("fridge inventory", () => {
       ).toHaveCount(0);
 
       const ready = page.getByRole("region", { name: "马上能吃" });
-      const cookable = page.getByRole("region", { name: "需要烹饪的推荐菜" });
       const sync = page.getByRole("button", { name: "从 Notion 同步库存" });
       await sync.click();
       await expect(
@@ -107,6 +106,33 @@ test.describe("fridge inventory", () => {
       await expect(item.getByText("该先用")).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(ready.getByText(pantry, { exact: true })).toHaveCount(0);
+
+      for (const viewport of [
+        { width: 390, height: 844 },
+        { width: 1440, height: 900 },
+        { width: 3440, height: 1440 },
+      ]) {
+        await page.setViewportSize(viewport);
+        await expect(leftover).toBeVisible();
+        await expect(
+          page.locator("#inventory-stock").getByText(pantry, { exact: true }),
+        ).toBeVisible();
+        await expect(page.getByText("需要烹饪的推荐菜")).toHaveCount(0);
+        await expect(page.locator("#inventory-recommendations")).toHaveCount(0);
+        await expect(page.locator("#weekly-recommendations")).toHaveCount(0);
+        await expect(
+          page.getByText("库存里能做的就这些了，补点食材再来"),
+        ).toHaveCount(0);
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () =>
+                document.documentElement.scrollWidth -
+                document.documentElement.clientWidth,
+            ),
+          )
+          .toBeLessThanOrEqual(0);
+      }
 
       await add.getByLabel("名称", { exact: true }).fill(`  ${spinach}  `);
       await submit(page, () =>
@@ -159,7 +185,6 @@ test.describe("fridge inventory", () => {
         item.getByRole("button", { name: "删除" }).click(),
       );
       await expect(chip).toHaveCount(0);
-      await expect(cookable).toBeVisible();
     } finally {
       const cleanup = await dataAction(dataRequest, "cleanup-inventory", {
         names: [spinach, pantry],

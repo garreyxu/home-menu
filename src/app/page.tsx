@@ -8,9 +8,15 @@ import { firstQueryValue } from "@/lib/category-filter";
 import { toHomeWall } from "@/lib/home-wall";
 import { illustrationForPage } from "@/server/illustrations";
 import { buildDishWall } from "@/server/menu-view";
-import { isInStock, rankCookable } from "@/lib/inventory-matching";
+import { isInStock } from "@/lib/inventory-matching";
+import { recommendationPool } from "@/lib/menu-recommendations";
+import { e2eEnabled } from "@/lib/e2e-guard";
+import { WeeklyRecommendations } from "@/components/weekly-recommendations";
 import { listInventory } from "@/server/inventory";
-import { listInventoryDishes } from "@/server/inventory-catalog";
+import {
+  listInventoryDishes,
+  weeklyRecommendationCatalog,
+} from "@/server/inventory-catalog";
 import { listDishesByCategory } from "@/server/menu";
 import { isSundayWeekStart, pacificDateIso, toWeekStart } from "@/server/week";
 import { loadWeekMenu } from "@/server/week-menu";
@@ -37,9 +43,11 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     loadWeekMenu(weekQuery),
     listInventory(),
   ]);
-  const fridge = inventory.some(isInStock)
-    ? rankCookable(await listInventoryDishes(), inventory, today)
-    : null;
+  const hasStock = inventory.some(isInStock);
+  const inventoryCatalog = hasStock ? await listInventoryDishes() : [];
+  const recommendationCatalog = e2eEnabled(process.env)
+    ? weeklyRecommendationCatalog(inventoryCatalog, week.weekStart)
+    : inventoryCatalog;
   const built = buildDishWall(catalog, categoryParam);
   const wall = toHomeWall(built, illustrationForPage, catalog);
 
@@ -51,12 +59,18 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         week={week}
         currentWeekStart={toWeekStart(now)}
         todayIso={today}
-        fridgeRecommendations={
-          fridge?.slice(0, 2).map(({ dish, missingIngredients }) => ({
-            id: dish.id,
-            name: dish.name,
-            missing: missingIngredients.length,
-          })) ?? null
+        hasStock={hasStock}
+        weeklyRecommendations={
+          <WeeklyRecommendations
+            key={week.weekStart}
+            pool={recommendationPool(
+              recommendationCatalog,
+              inventory,
+              today,
+              week,
+            )}
+            week={week}
+          />
         }
         categoryParam={categoryParam}
         weekQuery={weekQuery}

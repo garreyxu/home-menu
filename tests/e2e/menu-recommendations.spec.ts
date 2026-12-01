@@ -62,7 +62,7 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
     ).toBe(200);
     await page.setViewportSize({ width: 1440, height: 900 });
     await login(page, credentials!.username, credentials!.password);
-    await page.goto(`/inventory?week=${week}`);
+    await page.goto("/inventory");
     await page.getByText("手动补充（兜底）", { exact: true }).click();
     const form = page.getByRole("form", { name: "添加食材" });
     await form.getByLabel("名称", { exact: true }).fill(stock);
@@ -73,9 +73,7 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
 
     await page.goto(`/?week=${week}`);
     await board.getByRole("link", { name: "周菜单推荐", exact: true }).click();
-    await expect(page).toHaveURL(
-      `/inventory?week=${week}#weekly-recommendations`,
-    );
+    await expect(page).toHaveURL(`/?week=${week}#weekly-recommendations`);
     await expect(cards).toHaveCount(4);
 
     await expect(spinachCard).toBeVisible();
@@ -140,7 +138,7 @@ test("swaps recommendations, fills open main meals and fits three viewports", as
       ).toHaveCount(1);
     }
 
-    await page.goto(`/inventory?week=${week}`);
+    await page.goto("/inventory");
     await chip.click();
     await details.getByRole("button", { name: "删除" }).click();
     await expect(chip).toHaveCount(0);
@@ -177,8 +175,6 @@ test("leaves recommendations empty when stock runs out and reports unavailable s
   const stock = `菠菜 [e2e:${world.runId}:${randomBytes(8).toString("hex")}]`;
   const names = [stock];
   const region = page.getByRole("region", { name: "周菜单推荐", exact: true });
-  const cooking = page.getByRole("region", { name: "需要烹饪的推荐菜" });
-  const cookingCards = cooking.getByRole("listitem");
   const short = "库存里能做的就这些了，补点食材再来";
 
   try {
@@ -192,21 +188,18 @@ test("leaves recommendations empty when stock runs out and reports unavailable s
       ).status(),
     ).toBe(200);
     await login(page, credentials!.username, credentials!.password);
-    await page.goto(`/inventory?week=${week}`);
+    await page.goto(`/?week=${week}`);
     await expect(region).toHaveText(short);
-    await expect(cooking).toHaveText(short);
-    await expect(cooking.getByRole("heading")).toHaveCount(0);
+    await page.goto("/inventory");
     await page.getByText("手动补充（兜底）", { exact: true }).click();
     const form = page.getByRole("form", { name: "添加食材" });
     await form.getByLabel("名称", { exact: true }).fill(stock);
     await form.getByRole("button", { name: "＋添加" }).click();
 
+    await expect(inventoryChip(page, stock)).toBeVisible();
+    await page.goto(`/?week=${week}`);
     const cards = region.getByRole("listitem");
     await expect(cards.getByRole("heading")).toHaveText([`推荐1 ${stock}`]);
-    await expect(cookingCards.getByRole("heading")).toHaveText([
-      `推荐1 ${stock}`,
-    ]);
-    await expect(cooking.getByText(short, { exact: true })).toBeVisible();
     await expect(region.getByText(short, { exact: true })).toBeVisible();
     for (const action of ["换一道", "换一批"]) {
       await region.getByRole("button", { name: action }).click();
@@ -215,14 +208,14 @@ test("leaves recommendations empty when stock runs out and reports unavailable s
       );
       await expect(cards.getByRole("heading")).toHaveText([`推荐1 ${stock}`]);
     }
+    await page.goto("/inventory");
     await inventoryChip(page, stock).click();
     await inventoryDetails(page, stock)
       .getByRole("button", { name: "没了", exact: true })
       .click();
+    await expect(inventoryChip(page, stock)).toBeHidden();
+    await page.goto(`/?week=${week}`);
     await expect(cards).toHaveCount(0);
-    await expect(cookingCards).toHaveCount(0);
-    await expect(cooking).toHaveText(short);
-    await expect(cooking.getByRole("heading")).toHaveCount(0);
     await expect(region).toHaveText(short);
   } finally {
     expect(
