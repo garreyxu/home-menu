@@ -85,8 +85,10 @@ test.describe("fridge inventory", () => {
           await submit(page, () =>
             added.getByRole("button", { name: "保存" }).click(),
           );
+          await expect(added).toBeHidden();
+        } else {
+          await added.getByRole("button", { name: "关闭" }).click();
         }
-        await added.getByRole("button", { name: "关闭" }).click();
       }
 
       const leftover = ready.getByRole("button", {
@@ -97,7 +99,10 @@ test.describe("fridge inventory", () => {
         ready.getByRole("heading", { name: "剩饭剩菜" }),
       ).toBeVisible();
       await expect(leftover.getByTitle("该先用")).toHaveText("先");
-      await expect(chip.getByTitle("该先用")).toHaveCount(0);
+      await expect(chip).toHaveCount(1);
+      await expect(
+        page.locator("#inventory-stock").getByText(spinach, { exact: true }),
+      ).toHaveCount(0);
       await leftover.click();
       await expect(item.getByText("该先用")).toBeVisible();
       await page.keyboard.press("Escape");
@@ -114,7 +119,7 @@ test.describe("fridge inventory", () => {
       await submit(page, () =>
         item.getByRole("button", { name: "快没了", exact: true }).click(),
       );
-      await expect(chip.locator("[data-low-stock]")).toBeVisible();
+      await expect(chip.locator("[data-low-stock]")).toHaveCount(1);
       const lowLeftover = ready.getByRole("button", {
         name: `${spinach}，快没了，该先用`,
         exact: true,
@@ -138,6 +143,7 @@ test.describe("fridge inventory", () => {
         item.getByRole("button", { name: "有", exact: true }).click(),
       );
       await expect(chip).toBeVisible();
+      await expect(item).toBeHidden();
       await expect(usedUp.getByText(spinach, { exact: true })).toHaveCount(0);
 
       await chip.click();
@@ -215,6 +221,7 @@ test.describe("fridge inventory", () => {
         "大米",
         "牛奶",
         "苹果",
+        "肉包",
         "虾",
         "菠菜",
       ]) {
@@ -275,7 +282,7 @@ test.describe("fridge inventory", () => {
     }
   });
 
-  test("shows ready-to-eat stock without an empty message across viewport sizes", async ({
+  test("shows ready-to-eat stock once and opens its details across viewport sizes", async ({
     page,
     dataRequest,
   }) => {
@@ -301,7 +308,7 @@ test.describe("fridge inventory", () => {
       await submit(page, () =>
         details.getByRole("button", { name: "保存" }).click(),
       );
-      await details.getByRole("button", { name: "关闭" }).click();
+      await expect(details).toBeHidden();
       await fallback.click();
 
       const ready = page.getByRole("region", { name: "马上能吃" });
@@ -319,6 +326,11 @@ test.describe("fridge inventory", () => {
           instant.getByRole("heading", { name: "即食/速食", exact: true }),
         ).toBeVisible();
         await expect(instant.getByText(name, { exact: true })).toBeVisible();
+        await expect(page.getByText(name, { exact: true })).toHaveCount(1);
+        await chip.click();
+        await expect(details).toContainText("即食/速食");
+        await details.getByRole("button", { name: "关闭" }).click();
+        await expect(details).toBeHidden();
         await expect(
           ready.getByText("冰箱里暂时没有即食或剩菜。", { exact: true }),
         ).toHaveCount(0);
@@ -330,12 +342,11 @@ test.describe("fridge inventory", () => {
           )
           .toBeLessThanOrEqual(0);
       }
-      await expect(
-        page
-          .locator("#inventory-stock")
-          .getByRole("region", { name: "速食/熟食" })
-          .getByText(name, { exact: true }),
-      ).toBeVisible();
+      await chip.click();
+      await submit(page, () =>
+        details.getByRole("button", { name: "删除" }).click(),
+      );
+      await expect(chip).toHaveCount(0);
     } finally {
       const cleanup = await dataAction(dataRequest, "cleanup-inventory", {
         names: [name],
@@ -377,7 +388,9 @@ test.describe("fridge inventory", () => {
         await submit(page, () =>
           details.getByRole("button", { name: "保存" }).click(),
         );
+        await expect(details).toBeHidden();
         if (status !== "in_stock") {
+          await inventoryChip(page, name).click();
           await submit(page, () =>
             details
               .getByRole("button", {
@@ -386,9 +399,9 @@ test.describe("fridge inventory", () => {
               })
               .click(),
           );
+          if (status !== "out")
+            await details.getByRole("button", { name: "关闭" }).click();
         }
-        if (status !== "out")
-          await details.getByRole("button", { name: "关闭" }).click();
         await expect(details).toHaveCount(0);
       }
       await fallback.click();
@@ -417,9 +430,6 @@ test.describe("fridge inventory", () => {
         await expect(useFirstChip.getByTitle("该先用")).toBeVisible();
         await expect(freshChip).toBeVisible();
         await expect(freshChip.getByTitle("该先用")).toHaveCount(0);
-        expect((await useFirstChip.boundingBox())!.height).toBe(
-          (await chip.boundingBox())!.height,
-        );
         await expect(page.getByText(out, { exact: true })).toHaveCount(0);
         await expect(chip.locator("[data-low-stock]")).toBeVisible();
         await expect(chip).toHaveAttribute("title", "快没了");

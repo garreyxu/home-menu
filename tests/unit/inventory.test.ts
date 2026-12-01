@@ -3,6 +3,7 @@ import { shouldUseFirst } from "@/lib/inventory-freshness";
 import { classifyInventoryName } from "@/lib/inventory-categories";
 import {
   groupInventory,
+  groupInventoryForDisplay,
   groupReadyInventory,
   isLeftoverName,
 } from "@/lib/inventory";
@@ -168,6 +169,59 @@ describe("ready-to-eat inventory grouping", () => {
       ],
       emptyMessage: null,
     });
+  });
+});
+
+describe("inventory display grouping", () => {
+  const bun = {
+    id: "bun",
+    canonicalName: "肉包",
+    category: "速食/熟食",
+    status: "in_stock",
+    eatType: null,
+  } as const;
+  const pancake = {
+    ...bun,
+    id: "pancake",
+    canonicalName: "手抓饼",
+    eatType: "ready",
+  } as const;
+  const leftover = {
+    ...bun,
+    id: "leftover",
+    canonicalName: "In-N-Out leftover",
+    status: "low",
+    eatType: "leftover",
+  } as const;
+  const ribs = {
+    ...bun,
+    id: "ribs",
+    canonicalName: "牛肋排",
+    category: "肉蛋",
+    eatType: "cook",
+  } as const;
+
+  it("shows each ready item only in its ready group and omits the emptied category", () => {
+    const { ready, groups } = groupInventoryForDisplay([
+      bun,
+      pancake,
+      leftover,
+      ribs,
+    ]);
+    expect(ready.groups.map(({ items }) => items)).toEqual([
+      [bun, pancake],
+      [leftover],
+    ]);
+    expect(groups).toEqual([
+      { group: "肉蛋", items: [{ ...ribs, lowStock: false }] },
+    ]);
+  });
+
+  it("has no category groups for ready-only stock and keeps used-up items", () => {
+    const usedUp = { ...ribs, status: "out" } as const;
+    const { groups, out } = groupInventoryForDisplay([bun, usedUp]);
+    expect(groups).toEqual([]);
+    expect(out).toEqual([usedUp]);
   });
 });
 

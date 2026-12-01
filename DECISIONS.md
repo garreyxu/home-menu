@@ -71,7 +71,11 @@ Preview E2E runs the authentication smoke test by default and skips docs-only PR
 
 ## 「马上能吃」的分组规则（2026-11-30）
 
-- 「有」和「快没了」的库存按食用方式分组，先显示 `ready` 的「即食/速食」，再显示 `leftover` 的「剩饭剩菜」。食用方式缺失且分类为「速食/熟食」时归入「即食/速食」。Notion 同步将空白食用方式存成 `cook`，因此来自 Notion、分类为「速食/熟食」且食用方式为 `cook` 的库存也归入「即食/速食」。省略空组，两组都为空时才显示空态提示。全部库存继续按 Notion 分类显示。
+- 「有」和「快没了」的库存按食用方式分组，先显示 `ready` 的「即食/速食」，再显示 `leftover` 的「剩饭剩菜」。食用方式缺失且分类为「速食/熟食」时归入「即食/速食」。Notion 同步将空白食用方式存成 `cook`，因此来自 Notion、分类为「速食/熟食」且食用方式为 `cook` 的库存也归入「即食/速食」。省略空组，两组都为空时才显示空态提示。
+
+## 冰箱库存去重（2026-11-30）
+
+- 马上能吃 items are shown only there; category groups exclude them; empty groups hidden.
 
 ## Kindle 墨水屏专用极简冰箱库存展示页（第二阶段探索）
 

@@ -20,7 +20,7 @@ import {
 } from "@/lib/menu-recommendations";
 import { WeeklyRecommendations } from "./weekly-recommendations";
 import { InventoryRecommendations } from "./inventory-recommendations";
-import { groupInventory, groupReadyInventory } from "@/lib/inventory";
+import { groupInventoryForDisplay } from "@/lib/inventory";
 import { siteName } from "@/lib/site";
 import { listInventory } from "@/server/inventory";
 import { pacificDateIso } from "@/server/week";
@@ -57,8 +57,7 @@ export default async function InventoryPage({
     items,
     today,
   );
-  const ready = groupReadyInventory(items);
-  const { groups, out } = groupInventory(items);
+  const { ready, groups, out } = groupInventoryForDisplay(items);
 
   return (
     <div>
@@ -111,24 +110,26 @@ export default async function InventoryPage({
           )}
         </section>
 
-        {groups.length === 0 && <EmptyMenu message="冰箱库存还没记上食材。" />}
-        <div id="inventory-stock" className="space-y-2">
-          {groups.map(({ group, items }) => (
-            <section
-              key={group}
-              aria-labelledby={`inventory-${group}`}
-              className="space-y-1"
-            >
-              <h3
-                id={`inventory-${group}`}
-                className="text-xs font-bold text-sumi-soft"
+        {items.length === 0 && <EmptyMenu message="冰箱库存还没记上食材。" />}
+        {groups.length > 0 && (
+          <div id="inventory-stock" className="space-y-2">
+            {groups.map(({ group, items }) => (
+              <section
+                key={group}
+                aria-labelledby={`inventory-${group}`}
+                className="space-y-1"
               >
-                {group}
-              </h3>
-              <InventoryChips items={items} today={today} />
-            </section>
-          ))}
-        </div>
+                <h3
+                  id={`inventory-${group}`}
+                  className="text-xs font-bold text-sumi-soft"
+                >
+                  {group}
+                </h3>
+                <InventoryChips items={items} today={today} />
+              </section>
+            ))}
+          </div>
+        )}
         <details className="space-y-3 border-y border-rule py-3">
           <summary className="focus-ring min-h-11 w-fit cursor-pointer py-2 font-bold text-ai">
             手动补充（兜底）
